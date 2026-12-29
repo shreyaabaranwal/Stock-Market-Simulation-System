@@ -14,7 +14,7 @@ linters:
       - path: _test\.go
         linters:
           - gosec
-        text: "G101|G117|G124"
+        text: "G101|G117|G124|G404"
       - path: internal/auth/handler\.go
         linters:
           - gosec
