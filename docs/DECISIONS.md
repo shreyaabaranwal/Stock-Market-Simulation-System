@@ -65,3 +65,27 @@
 - Choice: `go test ./...` fails with instructions instead of skipping.
 - Reason: a skipped test looks like a pass.
 - Alternative: skip them or hide them behind a build tag.
+
+## D12. The database proves that the ledger matches the wallet
+
+- Choice: each ledger entry stores the balance after it, a trigger rejects a gap, and a deferred trigger compares the wallet with the last entry at commit. Entries must match their trade, and each trade must be fully booked and counted in its order.
+- Reason: by induction the entries always sum to the balance, and each check reads one row instead of the whole ledger.
+- Alternative: check the sum only in tests, which would not stop a bug in production.
+
+## D13. A buy or sell writes two ledger entries
+
+- Choice: one entry for the traded value and one for the fee, both linked to the trade. A fee that rounds to zero writes no entry.
+- Reason: users can see what they paid in fees, and a unique key stops the same trade from being booked twice.
+- Alternative: one net entry, which hides the fee.
+
+## D14. Market orders are `DAY` orders with a protection price
+
+- Choice: a market order reserves cash at a protection price a little above the market. Any part that does not fill at once keeps filling on later ticks up to that price, until the market closes.
+- Reason: liquidity per tick is limited, so a large order needs more than one tick, and it must never spend more than it reserved.
+- Alternative: fill everything at once, which ignores limited liquidity.
+
+## D15. Shares are whole numbers and enumerations are checked text
+
+- Choice: `bigint` quantities and `CHECK (... IN ...)` instead of Postgres enum types.
+- Reason: whole shares keep every trade value exact to the paisa, and a check is easier to change in a migration.
+- Alternative: fractional shares and enum types.

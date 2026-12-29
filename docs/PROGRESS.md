@@ -1,12 +1,12 @@
 # Progress
 
-Next milestone: **M2**
+Next milestone: **M3**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
 | M0 | Repository audit and structure | Done | `make check` |
 | M1 | Config, logging, database pool, migration runner, health checks, Compose | Done | `make up && make lint test build` |
-| M2 | Schema, constraints, ledger trigger | Not started | |
+| M2 | Schema, constraints, ledger trigger | Done | `make up && make verify` |
 | M3 | Auth, profile, wallet creation, rate limiting | Not started | |
 | M4 | Price model, session clock, candle aggregator | Not started | |
 | M5 | Seed data, worker, persistence, restart recovery | Not started | |
@@ -45,6 +45,14 @@ curl -i localhost:8080/readyz
 The first `curl` returns 503 and the second returns 200, without restarting the API.
 
 Decisions: D6 to D11 in [DECISIONS.md](DECISIONS.md).
+
+## M2
+
+The schema has 15 tables of its own. 52 test cases insert or change a bad row and check which rule refuses it. Another test reverses every migration, confirms that nothing is left, and applies them again.
+
+`make verify` is the gate for every milestone. It runs the format check, lint, vet, race tests, build, structure check, comment check, and the migrations twice on a new database.
+
+Decisions: D12 to D15 in [DECISIONS.md](DECISIONS.md).
 
 ## Known gaps
 
