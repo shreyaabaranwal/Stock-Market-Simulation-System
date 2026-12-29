@@ -6,9 +6,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/config"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
+	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/market"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/migrations"
 )
 
@@ -32,5 +34,9 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	return database.Migrate(ctx, pool, migrations.Files, settings.Runtime.NewLogger(os.Stdout))
+	logger := settings.Runtime.NewLogger(os.Stdout)
+	if err := database.Migrate(ctx, pool, migrations.Files, logger); err != nil {
+		return err
+	}
+	return market.Seed(ctx, pool, market.FullHistory(settings.MarketSeed, time.Now()), logger)
 }
