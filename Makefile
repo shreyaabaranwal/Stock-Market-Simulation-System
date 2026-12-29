@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help env check up down migrate api build fmt format-check lint vet test verify
+.PHONY: help env check up down migrate worker api build fmt format-check lint vet test verify
 
 LINT_VERSION := v2.16.0
 LINT := backend/bin/golangci-lint-$(LINT_VERSION)
@@ -9,7 +9,8 @@ help:
 	@echo "make env       create .env, or add missing settings to it"
 	@echo "make up        start Postgres and Redis and wait until they are healthy"
 	@echo "make down      stop Postgres and Redis, keeping the data"
-	@echo "make migrate   apply database migrations"
+	@echo "make migrate   apply database migrations and create the market data"
+	@echo "make worker    run the market engine"
 	@echo "make api       run the API"
 	@echo "make build     compile the backend into backend/bin"
 	@echo "make fmt       format the backend"
@@ -32,6 +33,9 @@ down:
 
 migrate:
 	cd backend && $(WITH_ENV) go run ./cmd/migrate
+
+worker:
+	cd backend && $(WITH_ENV) go run ./cmd/worker
 
 api:
 	cd backend && $(WITH_ENV) go run ./cmd/api

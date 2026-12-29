@@ -1,6 +1,6 @@
 # Progress
 
-Next milestone: **M5**
+Next milestone: **M6**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
@@ -9,7 +9,7 @@ Next milestone: **M5**
 | M2 | Schema, constraints, ledger trigger | Done | `make up && make verify` |
 | M3 | Auth, profile, wallet creation, rate limiting | Done | `make up && make verify` |
 | M4 | Price model, session clock, candle aggregator | Done | `cd backend && go test -race -count=1 ./internal/simulation` |
-| M5 | Seed data, worker, persistence, restart recovery | Not started | |
+| M5 | Seed data, worker, persistence, restart recovery | Done | `cd backend && ../scripts/with-env.sh go test -race -count=1 -run "Seeded\|Restarted\|Sessions\|Worker\|Stale" ./tests` |
 | M6 | Market and stock endpoints | Not started | |
 | M7 | Accounting, market orders, idempotency | Not started | |
 | M8 | Limit orders, partial fills, cancel, expiry, order book | Not started | |
@@ -69,6 +69,16 @@ Over 3,000 simulated sessions, volatility and volume stay within 10% of their co
 Results repeat exactly on one processor type. Go may round floating-point arithmetic differently on another, such as ARM.
 
 Decisions: D20 to D23 in [DECISIONS.md](DECISIONS.md).
+
+## M5
+
+`make migrate` creates 18 stocks, 252 daily candles for each and five days of minute candles. Tests check that they agree. `make worker` runs the market.
+
+One test interrupts a market four times and compares every stored row with an uninterrupted run. They are identical. The compiled worker was also stopped with SIGTERM and killed with SIGKILL while running, and resumed with no missing minute and no jump.
+
+At the default pace a session takes about 25 real minutes, plus one minute of pre-market and 20 seconds closed. Simulated dates therefore run ahead of real ones.
+
+Decisions: D24 to D26 in [DECISIONS.md](DECISIONS.md).
 
 ## Known gaps
 

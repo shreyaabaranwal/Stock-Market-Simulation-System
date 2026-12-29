@@ -6,7 +6,7 @@ MarketLab is a stock market simulator that uses only virtual money. Every price,
 
 ## Status
 
-Early development. The API supports accounts, sessions and profiles. There are no trading features or web pages yet. See [docs/PROGRESS.md](docs/PROGRESS.md) for the state of each milestone.
+Early development. The API supports accounts, sessions and profiles, and a worker runs the simulated market. There are no trading features or web pages yet. See [docs/PROGRESS.md](docs/PROGRESS.md) for the state of each milestone.
 
 ## Quick start
 
@@ -16,10 +16,16 @@ You need Docker with Compose, Go 1.26 or later, Make and OpenSSL. Go downloads t
 make env
 make up
 make migrate
-make api
+make worker
 ```
 
 In a second terminal:
+
+```
+make api
+```
+
+In a third:
 
 ```
 curl localhost:8080/readyz
@@ -41,7 +47,8 @@ curl localhost:8080/readyz
 | `make env` | Create `.env` with random secrets, or add settings that are missing from it |
 | `make up` | Start Postgres and Redis and wait until they are healthy |
 | `make down` | Stop Postgres and Redis, keeping the data |
-| `make migrate` | Apply database migrations; safe to repeat |
+| `make migrate` | Apply database migrations and create the simulated market; safe to repeat |
+| `make worker` | Run the market engine |
 | `make api` | Run the API |
 | `make build` | Compile the backend into `backend/bin` |
 | `make fmt`, `make lint` | Format and lint the backend |
@@ -69,6 +76,9 @@ Every value is required. A program refuses to start if one is missing or invalid
 | `AUTH_LIMIT_PER_MINUTE` | Sign-in requests allowed for each client address |
 | `USER_LIMIT_PER_MINUTE` | Other requests allowed for each user |
 | `INITIAL_CAPITAL` | Virtual cash for a new account |
+| `MARKET_SEED` | Whole number that decides the simulated history and prices; used once, when the market is created |
+| `SIMULATED_MINUTE` | Real time for one simulated minute, such as `4s` |
+| `CLOSED_PERIOD` | Real time to wait while the market is closed, such as `20s` |
 
 Postgres stores its password when its data volume is first created. If you replace `.env` later, keep the old `POSTGRES_PASSWORD`.
 
