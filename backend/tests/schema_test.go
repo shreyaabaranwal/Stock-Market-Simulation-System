@@ -28,11 +28,11 @@ const validRows = `
 	INSERT INTO users (id, email, display_name, password_hash) VALUES
 		('` + userID + `', 'one@example.com', 'One', '$argon2id$test'),
 		('` + otherID + `', 'two@example.com', 'Two', '$argon2id$test');
-	INSERT INTO wallets (user_id, initial_capital, balance) VALUES ('` + userID + `', 1000, 899.90);
+	INSERT INTO wallets (user_id, initial_capital, balance, reserved) VALUES ('` + userID + `', 1000, 899.90, 800.80);
 	INSERT INTO stocks VALUES ('TCS', 'TCS', 'IT', 'Simulated', 0.05, 1, 0.2, 1000, 1000, 10, 10, 1, 0);
 	INSERT INTO orders (id, user_id, client_order_id, symbol, side, type, time_in_force, quantity,
 		filled_quantity, limit_price, reserved_cash, status, simulated_at)
-	VALUES ('` + orderID + `', '` + userID + `', 'c1', 'TCS', 'BUY', 'LIMIT', 'GTC', 10, 1, 100, 0, 'PARTIALLY_FILLED', now());
+	VALUES ('` + orderID + `', '` + userID + `', 'c1', 'TCS', 'BUY', 'LIMIT', 'GTC', 9, 1, 100, 800.80, 'PARTIALLY_FILLED', now());
 	INSERT INTO trades (order_id, execution_sequence, user_id, symbol, side, quantity, price, gross, fee, realised_pnl, simulated_at)
 	VALUES ('` + orderID + `', 1, '` + userID + `', 'TCS', 'BUY', 1, 100, 100, 0.10, 0, now());
 	INSERT INTO holdings VALUES ('` + userID + `', 'TCS', 1, 0, 100.10);
@@ -48,6 +48,8 @@ const insertOrder = `INSERT INTO orders (user_id, client_order_id, symbol, side,
 
 const insertTrade = `INSERT INTO trades (order_id, execution_sequence, user_id, symbol, side, quantity, price, gross, fee,
 	realised_pnl, simulated_at) VALUES ('` + orderID + `', `
+
+const secondTrade = "UPDATE orders SET filled_quantity = 2; " + insertTrade + "2, '" + userID + "','TCS','BUY',1,100,100,0.10,0,now()); "
 
 func migrated(t *testing.T) testdb.Database {
 	t.Helper()
@@ -68,15 +70,24 @@ func TestSchemaRefusesBadRows(t *testing.T) {
 	cases := []struct{ name, statement, code, constraint string }{
 		{"negative balance", "UPDATE wallets SET balance = -1", checkViolation, "wallets_balance_check"},
 		{"negative reservation", "UPDATE wallets SET reserved = -0.01", checkViolation, "wallets_reserved_range"},
-		{"reservation above balance", "UPDATE wallets SET reserved = balance + 0.01", checkViolation, "wallets_reserved_range"},
+		{"reservation above balance", "UPDATE wallets SET reserved = 899.91", checkViolation, "wallets_reserved_range"},
 		{"balance changed without a ledger entry", "UPDATE wallets SET balance = balance + 1", checkViolation, "wallets_match_ledger"},
 		{"wallet without a ledger", "INSERT INTO wallets VALUES ('" + otherID + "', 10, 10)", checkViolation, "wallets_match_ledger"},
-		{"ledger entry without a wallet change", ledger + "'SELL', 5, 904.90, 1)", checkViolation, "wallets_match_ledger"},
-		{"ledger entry with a wrong balance", ledger + "'SELL', 5, 999, 1)", checkViolation, "wallet_transactions_continuity"},
-		{"ledger entry with the wrong sign", ledger + "'SELL', -5, 894.90, 1)", checkViolation, "wallet_transactions_sign"},
-		{"ledger trade entry without a trade", ledger + "'SELL', 5, 904.90, NULL)", checkViolation, "wallet_transactions_trade"},
-		{"second fee for one trade", ledger + "'FEE', -5, 894.90, 1)", uniqueViolation, "wallet_transactions_once_per_trade"},
-		{"second initial credit", ledger + "'INITIAL_CREDIT', 5, 904.90, NULL)", uniqueViolation, "wallet_transactions_one_credit"},
+		{"ledger entry without a wallet change", secondTrade + ledger + "'BUY', -100, 799.90, (SELECT max(id) FROM trades)), ('" + userID + "', 'FEE', -0.10, 799.80, (SELECT max(id) FROM trades))", checkViolation, "wallets_match_ledger"},
+		{"ledger entry with a wrong balance", ledger + "'FEE', -0.10, 999, 1)", checkViolation, "wallet_transactions_continuity"},
+		{"ledger entry with the wrong sign", ledger + "'FEE', 0.10, 900, 1)", checkViolation, "wallet_transactions_match_source"},
+		{"ledger entry on the wrong side", ledger + "'SELL', 100, 999.90, 1)", checkViolation, "wallet_transactions_match_source"},
+		{"ledger entry with the wrong amount", ledger + "'BUY', -1, 898.90, 1)", checkViolation, "wallet_transactions_match_source"},
+		{"ledger trade entry without a trade", ledger + "'SELL', 5, 904.90, NULL)", checkViolation, "wallet_transactions_match_source"},
+		{"second fee for one trade", ledger + "'FEE', -0.10, 899.80, 1)", uniqueViolation, "wallet_transactions_once_per_trade"},
+		{"second initial credit", ledger + "'INITIAL_CREDIT', 1000, 1899.90, NULL)", uniqueViolation, "wallet_transactions_one_credit"},
+		{"initial credit unlike the initial capital", "INSERT INTO wallets VALUES ('" + otherID + "', 10, 5); INSERT INTO wallet_transactions (user_id, kind, amount, balance_after) VALUES ('" + otherID + "', 'INITIAL_CREDIT', 5, 5)", checkViolation, "wallet_transactions_match_source"},
+		{"ledger entry for another user", "INSERT INTO wallets VALUES ('" + otherID + "', 10, 10); INSERT INTO wallet_transactions (user_id, kind, amount, balance_after, trade_id) VALUES ('" + otherID + "', 'INITIAL_CREDIT', 10, 10, NULL), ('" + otherID + "', 'FEE', -0.10, 9.90, 1)", checkViolation, "wallet_transactions_match_source"},
+		{"changed initial capital", "UPDATE wallets SET initial_capital = 7", restrictViolation, ""},
+		{"trade missing from the ledger", secondTrade, checkViolation, "trades_booked_in_ledger"},
+		{"filled quantity without a trade", "UPDATE orders SET filled_quantity = 2", checkViolation, "orders_match_trades"},
+		{"active buy reserving nothing", "UPDATE orders SET reserved_cash = 0", checkViolation, "orders_active_is_funded"},
+		{"active market order without protection", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,NULL,5,'OPEN',NULL,now())", checkViolation, "orders_active_is_funded"},
 		{"ledger update", "UPDATE wallet_transactions SET amount = 1", restrictViolation, ""},
 		{"ledger delete", "DELETE FROM wallet_transactions", restrictViolation, ""},
 		{"ledger truncate", "TRUNCATE wallet_transactions", restrictViolation, ""},
@@ -87,16 +98,16 @@ func TestSchemaRefusesBadRows(t *testing.T) {
 		{"negative reserved shares", "UPDATE holdings SET reserved_quantity = -1", checkViolation, "holdings_reserved_range"},
 		{"cost without shares", "UPDATE holdings SET quantity = 0", checkViolation, "holdings_empty_costs_nothing"},
 		{"overfilled order", "UPDATE orders SET filled_quantity = 11", checkViolation, ""},
-		{"filled status with shares left", "UPDATE orders SET status = 'FILLED'", checkViolation, "orders_status_matches_fill"},
-		{"cancelled without a reason", "UPDATE orders SET status = 'CANCELLED'", checkViolation, "orders_reason_when_stopped"},
+		{"filled status with shares left", "UPDATE orders SET status = 'FILLED', reserved_cash = 0", checkViolation, "orders_status_matches_fill"},
+		{"cancelled without a reason", "UPDATE orders SET status = 'CANCELLED', reserved_cash = 0", checkViolation, "orders_reason_when_stopped"},
 		{"unknown status", "UPDATE orders SET status = 'LOST'", checkViolation, ""},
-		{"repeated client order id", insertOrder + "'c1','TCS','BUY','LIMIT','GTC',1,0,1,0,'OPEN',NULL,now())", uniqueViolation, "orders_client_id_unique"},
-		{"limit order without a price", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,NULL,0,'OPEN',NULL,now())", checkViolation, "orders_price_matches_type"},
-		{"market order with a limit price", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,5,0,'OPEN',NULL,now())", checkViolation, "orders_price_matches_type"},
-		{"zero quantity", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',0,0,5,0,'OPEN',NULL,now())", checkViolation, ""},
+		{"repeated client order id", insertOrder + "'c1','TCS','BUY','LIMIT','GTC',1,0,1,5,'OPEN',NULL,now())", uniqueViolation, "orders_client_id_unique"},
+		{"limit order without a price", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,NULL,5,'OPEN',NULL,now())", checkViolation, "orders_price_matches_type"},
+		{"market order with a limit price", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,5,0,'REJECTED','why',now())", checkViolation, "orders_price_matches_type"},
+		{"zero quantity", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',0,0,5,5,'OPEN',NULL,now())", checkViolation, ""},
 		{"sell order reserving cash", insertOrder + "'c2','TCS','SELL','LIMIT','GTC',1,0,5,5,'OPEN',NULL,now())", checkViolation, "orders_reservation_only_when_buying"},
 		{"finished order reserving cash", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,5,5,'CANCELLED','why',now())", checkViolation, "orders_reservation_only_when_buying"},
-		{"unknown stock", insertOrder + "'c2','NONE','BUY','LIMIT','GTC',1,0,5,0,'OPEN',NULL,now())", foreignKeyViolation, ""},
+		{"unknown stock", insertOrder + "'c2','NONE','BUY','LIMIT','GTC',1,0,5,5,'OPEN',NULL,now())", foreignKeyViolation, ""},
 		{"repeated execution", insertTrade + "1, '" + userID + "','TCS','BUY',1,100,100,0,0,now())", uniqueViolation, "trades_execution_unique"},
 		{"trade for another user", insertTrade + "2, '" + otherID + "','TCS','BUY',1,100,100,0,0,now())", foreignKeyViolation, "trades_match_order"},
 		{"trade on the other side", insertTrade + "2, '" + userID + "','TCS','SELL',1,100,100,0,0,now())", foreignKeyViolation, "trades_match_order"},

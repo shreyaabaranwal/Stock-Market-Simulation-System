@@ -31,6 +31,9 @@ CREATE TABLE wallets (
     updated_at      timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT wallets_reserved_range CHECK (reserved BETWEEN 0 AND balance)
 );
+CREATE TRIGGER wallets_initial_capital_fixed BEFORE UPDATE ON wallets
+    FOR EACH ROW WHEN (NEW.initial_capital <> OLD.initial_capital OR NEW.user_id <> OLD.user_id)
+    EXECUTE FUNCTION reject_change();
 
 -- +goose Down
 DROP TABLE wallets;

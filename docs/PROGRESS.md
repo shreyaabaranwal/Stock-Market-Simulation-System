@@ -48,7 +48,7 @@ Decisions: D6 to D11 in [DECISIONS.md](DECISIONS.md).
 
 ## M2
 
-The schema has 15 tables of its own. 43 test cases insert or change a bad row and check which rule refuses it. Another test reverses every migration, confirms that nothing is left, and applies them again.
+The schema has 15 tables of its own. 52 test cases insert or change a bad row and check which rule refuses it. Another test reverses every migration, confirms that nothing is left, and applies them again.
 
 `make verify` is the gate for every milestone. It runs the format check, lint, vet, race tests, build, structure check, comment check, and the migrations twice on a new database.
 

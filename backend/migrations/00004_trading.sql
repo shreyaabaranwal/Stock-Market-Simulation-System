@@ -37,6 +37,10 @@ CREATE TABLE orders (
     CONSTRAINT orders_reason_when_stopped CHECK (
         status NOT IN ('CANCELLED', 'EXPIRED', 'REJECTED') OR (reason IS NOT NULL AND reason <> '')
     ),
+    CONSTRAINT orders_active_is_funded CHECK (
+        status NOT IN ('OPEN', 'PARTIALLY_FILLED')
+        OR ((side = 'SELL' OR reserved_cash > 0) AND (type = 'LIMIT' OR protection_price IS NOT NULL))
+    ),
     CONSTRAINT orders_reservation_only_when_buying CHECK (
         reserved_cash = 0 OR (side = 'BUY' AND status IN ('OPEN', 'PARTIALLY_FILLED'))
     )
@@ -108,9 +112,11 @@ CREATE FUNCTION check_ledger_continuity() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
+    capital numeric(20, 2);
     previous numeric(20, 2);
+    expected numeric(20, 2);
 BEGIN
-    PERFORM 1 FROM wallets WHERE user_id = NEW.user_id FOR UPDATE;
+    SELECT initial_capital INTO capital FROM wallets WHERE user_id = NEW.user_id FOR UPDATE;
     SELECT balance_after INTO previous
     FROM wallet_transactions
     WHERE user_id = NEW.user_id
@@ -119,6 +125,22 @@ BEGIN
     IF NEW.balance_after <> COALESCE(previous, 0) + NEW.amount THEN
         RAISE EXCEPTION 'ledger entry does not continue from the previous balance'
             USING ERRCODE = 'check_violation', CONSTRAINT = 'wallet_transactions_continuity';
+    END IF;
+    IF NEW.kind = 'INITIAL_CREDIT' THEN
+        expected := capital;
+    ELSE
+        SELECT CASE
+            WHEN NEW.kind = 'FEE' THEN -fee
+            WHEN NEW.kind <> side THEN NULL
+            WHEN side = 'BUY' THEN -gross
+            ELSE gross
+        END INTO expected
+        FROM trades
+        WHERE id = NEW.trade_id AND user_id = NEW.user_id;
+    END IF;
+    IF NEW.amount IS DISTINCT FROM expected THEN
+        RAISE EXCEPTION 'ledger entry does not match its source'
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'wallet_transactions_match_source';
     END IF;
     RETURN NEW;
 END;
@@ -156,6 +178,57 @@ CREATE CONSTRAINT TRIGGER wallet_transactions_match_wallet AFTER INSERT ON walle
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION check_wallet_matches_ledger();
 
+-- +goose StatementBegin
+CREATE FUNCTION check_trade_is_booked() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    booked numeric(20, 2);
+BEGIN
+    SELECT COALESCE(SUM(amount), 0) INTO booked FROM wallet_transactions WHERE trade_id = NEW.id;
+    IF booked <> (CASE NEW.side WHEN 'BUY' THEN -NEW.gross ELSE NEW.gross END) - NEW.fee THEN
+        RAISE EXCEPTION 'trade is not fully recorded in the ledger'
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'trades_booked_in_ledger';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+CREATE CONSTRAINT TRIGGER trades_booked_in_ledger AFTER INSERT ON trades
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION check_trade_is_booked();
+
+-- +goose StatementBegin
+CREATE FUNCTION check_order_matches_trades() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    target uuid;
+    filled bigint;
+    traded bigint;
+BEGIN
+    IF TG_TABLE_NAME = 'orders' THEN
+        target := NEW.id;
+    ELSE
+        target := NEW.order_id;
+    END IF;
+    SELECT filled_quantity INTO filled FROM orders WHERE id = target;
+    SELECT COALESCE(SUM(quantity), 0) INTO traded FROM trades WHERE order_id = target;
+    IF filled IS DISTINCT FROM traded THEN
+        RAISE EXCEPTION 'filled quantity does not match the trades'
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'orders_match_trades';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+CREATE CONSTRAINT TRIGGER orders_match_trades AFTER INSERT OR UPDATE OF filled_quantity ON orders
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION check_order_matches_trades();
+CREATE CONSTRAINT TRIGGER trades_match_filled_quantity AFTER INSERT ON trades
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION check_order_matches_trades();
+
 CREATE TABLE portfolio_snapshots (
     user_id        uuid NOT NULL REFERENCES wallets (user_id),
     simulated_at   timestamptz NOT NULL,
@@ -175,3 +248,5 @@ DROP FUNCTION check_ledger_continuity();
 DROP TABLE holdings;
 DROP TABLE trades;
 DROP TABLE orders;
+DROP FUNCTION check_order_matches_trades();
+DROP FUNCTION check_trade_is_booked();

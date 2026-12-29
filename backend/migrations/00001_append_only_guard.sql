@@ -4,7 +4,7 @@ CREATE FUNCTION reject_change() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    RAISE EXCEPTION '% on % is not allowed: the table is append-only', TG_OP, TG_TABLE_NAME
+    RAISE EXCEPTION '% on % is not allowed: this data cannot be changed', TG_OP, TG_TABLE_NAME
         USING ERRCODE = 'restrict_violation';
 END;
 $$;

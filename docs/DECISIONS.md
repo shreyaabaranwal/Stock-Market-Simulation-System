@@ -68,7 +68,7 @@
 
 ## D12. The database proves that the ledger matches the wallet
 
-- Choice: each ledger entry stores the balance after it, a trigger rejects a gap, and a deferred trigger compares the wallet with the last entry at commit.
+- Choice: each ledger entry stores the balance after it, a trigger rejects a gap, and a deferred trigger compares the wallet with the last entry at commit. Entries must match their trade, and each trade must be fully booked and counted in its order.
 - Reason: by induction the entries always sum to the balance, and each check reads one row instead of the whole ledger.
 - Alternative: check the sum only in tests, which would not stop a bug in production.
 
