@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
@@ -16,6 +17,9 @@ import (
 const (
 	Development = "development"
 	Production  = "production"
+
+	shortestDuration = 40 * time.Millisecond
+	longestDuration  = time.Hour
 
 	minimumPasswordLength  = 16
 	minimumJWTSecretLength = 32
@@ -57,8 +61,16 @@ type API struct {
 }
 
 type Migrate struct {
-	Runtime  Runtime
-	Postgres Postgres
+	Runtime    Runtime
+	Postgres   Postgres
+	MarketSeed uint32
+}
+
+type Worker struct {
+	Runtime         Runtime
+	Postgres        Postgres
+	SimulatedMinute time.Duration
+	ClosedPeriod    time.Duration
 }
 
 func (r Redis) Address() string {
@@ -87,9 +99,23 @@ func LoadAPI(lookup Lookup) (API, error) {
 
 func LoadMigrate(lookup Lookup) (Migrate, error) {
 	r := reader{lookup: lookup}
-	loaded := Migrate{Runtime: r.runtime(), Postgres: r.postgres()}
+	loaded := Migrate{Runtime: r.runtime(), Postgres: r.postgres(), MarketSeed: r.seed("MARKET_SEED")}
 	if err := r.err(); err != nil {
 		return Migrate{}, err
+	}
+	return loaded, nil
+}
+
+func LoadWorker(lookup Lookup) (Worker, error) {
+	r := reader{lookup: lookup}
+	loaded := Worker{
+		Runtime:         r.runtime(),
+		Postgres:        r.postgres(),
+		SimulatedMinute: r.duration("SIMULATED_MINUTE"),
+		ClosedPeriod:    r.duration("CLOSED_PERIOD"),
+	}
+	if err := r.err(); err != nil {
+		return Worker{}, err
 	}
 	return loaded, nil
 }
@@ -151,6 +177,32 @@ func (r *reader) positive(name string) int {
 		return 0
 	}
 	return number
+}
+
+func (r *reader) duration(name string) time.Duration {
+	value := r.required(name)
+	if value == "" {
+		return 0
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil || duration < shortestDuration || duration > longestDuration {
+		r.reject(name, "must be a duration between 40ms and 1h, such as 4s")
+		return 0
+	}
+	return duration
+}
+
+func (r *reader) seed(name string) uint32 {
+	value := r.required(name)
+	if value == "" {
+		return 0
+	}
+	seed, err := strconv.ParseUint(value, 10, 32)
+	if err != nil {
+		r.reject(name, "must be a whole number between 0 and 4294967295")
+		return 0
+	}
+	return uint32(seed)
 }
 
 func (r *reader) amount(name string) decimal.Decimal {

@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -37,6 +38,9 @@ func validEnvironment() map[string]string {
 		"INITIAL_CAPITAL":       "1000000.00",
 		"AUTH_LIMIT_PER_MINUTE": "20",
 		"USER_LIMIT_PER_MINUTE": "600",
+		"MARKET_SEED":           "42",
+		"SIMULATED_MINUTE":      "4s",
+		"CLOSED_PERIOD":         "20s",
 	}
 }
 
@@ -76,14 +80,21 @@ func TestLoadAPIReadsEveryValue(t *testing.T) {
 	}
 }
 
-func TestLoadAPIRequiresEveryVariable(t *testing.T) {
+func loadEverything(lookup Lookup) error {
+	_, apiErr := LoadAPI(lookup)
+	_, workerErr := LoadWorker(lookup)
+	_, migrateErr := LoadMigrate(lookup)
+	return errors.Join(apiErr, workerErr, migrateErr)
+}
+
+func TestEveryVariableIsRequired(t *testing.T) {
 	t.Parallel()
 	for name := range validEnvironment() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			values := validEnvironment()
 			delete(values, name)
-			_, err := LoadAPI(lookupIn(values))
+			err := loadEverything(lookupIn(values))
 			if err == nil || !strings.Contains(err.Error(), name+" is required") {
 				t.Fatalf("error = %v", err)
 			}
@@ -91,7 +102,7 @@ func TestLoadAPIRequiresEveryVariable(t *testing.T) {
 	}
 }
 
-func TestLoadAPIRejectsInvalidValuesWithoutRepeatingThem(t *testing.T) {
+func TestInvalidValuesAreRejectedWithoutRepeatingThem(t *testing.T) {
 	t.Parallel()
 	invalid := map[string]string{
 		"APP_ENV":           "staging-typo",
@@ -107,13 +118,16 @@ func TestLoadAPIRejectsInvalidValuesWithoutRepeatingThem(t *testing.T) {
 		"INITIAL_CAPITAL":       "100.005",
 		"AUTH_LIMIT_PER_MINUTE": "-3",
 		"USER_LIMIT_PER_MINUTE": "many",
+		"MARKET_SEED":           "-1",
+		"SIMULATED_MINUTE":      "1ms",
+		"CLOSED_PERIOD":         "soon",
 	}
 	for name, value := range invalid {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			values := validEnvironment()
 			values[name] = value
-			_, err := LoadAPI(lookupIn(values))
+			err := loadEverything(lookupIn(values))
 			if err == nil || !strings.Contains(err.Error(), name+" must be") {
 				t.Fatalf("error = %v", err)
 			}
