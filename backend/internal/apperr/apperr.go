@@ -13,31 +13,60 @@ func (e *Error) Error() string {
 	return e.Code + ": " + e.Message
 }
 
+func New(status int, code, message string) *Error {
+	return &Error{Status: status, Code: code, Message: message}
+}
+
+func (e *Error) withFields(fields map[string]string) *Error {
+	e.Fields = fields
+	return e
+}
+
 func NotFound(message string) *Error {
-	return &Error{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: message}
+	return New(http.StatusNotFound, "NOT_FOUND", message)
 }
 
 func MethodNotAllowed() *Error {
-	return &Error{
-		Status:  http.StatusMethodNotAllowed,
-		Code:    "METHOD_NOT_ALLOWED",
-		Message: "This method is not supported here.",
-	}
+	return New(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "This method is not supported here.")
 }
 
 func NotReady(fields map[string]string) *Error {
-	return &Error{
-		Status:  http.StatusServiceUnavailable,
-		Code:    "NOT_READY",
-		Message: "A required dependency is unavailable.",
-		Fields:  fields,
-	}
+	return New(http.StatusServiceUnavailable, "NOT_READY", "A required dependency is unavailable.").withFields(fields)
 }
 
 func Internal() *Error {
-	return &Error{
-		Status:  http.StatusInternalServerError,
-		Code:    "INTERNAL_ERROR",
-		Message: "Something went wrong. Please try again.",
-	}
+	return New(http.StatusInternalServerError, "INTERNAL_ERROR", "Something went wrong. Please try again.")
+}
+
+func InvalidJSON(fields map[string]string) *Error {
+	return New(http.StatusBadRequest, "INVALID_JSON", "The request body is not valid.").withFields(fields)
+}
+
+func BodyTooLarge() *Error {
+	return New(http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE", "The request body is too large.")
+}
+
+func Validation(fields map[string]string) *Error {
+	return New(http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Check the highlighted fields.").withFields(fields)
+}
+
+func EmailTaken() *Error {
+	return New(http.StatusConflict, "EMAIL_TAKEN", "An account with this email already exists.").
+		withFields(map[string]string{"email": "An account with this email already exists."})
+}
+
+func InvalidCredentials() *Error {
+	return New(http.StatusUnauthorized, "INVALID_CREDENTIALS", "The email or password is incorrect.")
+}
+
+func Unauthenticated() *Error {
+	return New(http.StatusUnauthorized, "UNAUTHENTICATED", "Log in to continue.")
+}
+
+func SessionExpired() *Error {
+	return New(http.StatusUnauthorized, "SESSION_EXPIRED", "Your session has ended. Log in again.")
+}
+
+func RateLimited() *Error {
+	return New(http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests. Wait a moment and try again.")
 }
