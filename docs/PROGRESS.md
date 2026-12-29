@@ -1,6 +1,6 @@
 # Progress
 
-Next milestone: **M7**
+Next milestone: **M8**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Next milestone: **M7**
 | M4 | Price model, session clock, candle aggregator | Done | `cd backend && go test -race -count=1 ./internal/simulation` |
 | M5 | Seed data, worker, persistence, restart recovery | Done | `cd backend && ../scripts/with-env.sh go test -race -count=1 -run "Seeded\|Restarted\|Sessions\|Worker\|Stale" ./tests` |
 | M6 | Market and stock endpoints | Done | `cd backend && ../scripts/with-env.sh go test -race -count=1 -run "Timeframe\|Stock\|Market" ./tests` |
-| M7 | Accounting, market orders, idempotency | Not started | |
+| M7 | Accounting, market orders, idempotency | Done | `cd backend && ../scripts/with-env.sh go test -race -count=1 -run "Random\|Fifty\|Repeated\|Market" ./tests` |
 | M8 | Limit orders, partial fills, cancel, expiry, order book | Not started | |
 | M9 | Portfolio, snapshots, watchlists, analytics | Not started | |
 | M10 | Redis events and WebSocket | Not started | |
@@ -87,6 +87,16 @@ A test rebuilds every timeframe from the stored minute and daily candles with se
 The order book shows simulated depth. M8 adds users' resting orders to it.
 
 Decisions: D27 to D29 in [DECISIONS.md](DECISIONS.md).
+
+## M7
+
+Market orders work through the API, and the worker fills what is left of large ones. Fees, slippage and profit are checked against hand-worked figures.
+
+The randomised test runs 24 seeds, 20 fixed and 4 new each time, with 120 operations each: orders, bursts of simultaneous orders, repeated requests, price jumps and closes. After every operation it checks 11 money rules in the database, including the profit identity to the paisa. Its seed is in the test name.
+
+The test was itself tested by planting bugs in a copy of the code.
+
+Decisions: D30 to D34 in [DECISIONS.md](DECISIONS.md).
 
 ## Known gaps
 

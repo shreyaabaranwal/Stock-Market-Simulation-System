@@ -24,11 +24,17 @@ Each endpoint is documented here in the same commit that adds it. The full plann
 | `ORIGIN_NOT_ALLOWED` | 403 | An auth request came from a site that is not in `CORS_ALLOWED_ORIGINS` |
 | `NOT_FOUND` | 404 | The address does not exist |
 | `STOCK_NOT_FOUND` | 404 | No stock has this symbol |
+| `ORDER_NOT_FOUND` | 404 | You have no order with this ID |
 | `METHOD_NOT_ALLOWED` | 405 | The address exists but not for this method |
 | `EMAIL_TAKEN` | 409 | An account with this email exists |
+| `CLIENT_ORDER_ID_REUSED` | 409 | This client order ID belongs to an order with different details |
 | `BODY_TOO_LARGE` | 413 | The body is over 64 KiB |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The body is not `application/json` |
 | `VALIDATION_FAILED` | 422 | `fields` explains each problem |
+| `INSUFFICIENT_FUNDS` | 422 | Order rejected: not enough available cash |
+| `INSUFFICIENT_SHARES` | 422 | Order rejected: not enough available shares |
+| `MARKET_CLOSED` | 422 | Market order rejected: the market is not open |
+| `PRICE_STALE` | 422 | Market order rejected: prices are not updating |
 | `RATE_LIMITED` | 429 | Wait for the seconds given in `Retry-After` |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; details appear only in the server log |
 | `NOT_READY` | 503 | A required dependency is unavailable |
@@ -106,3 +112,25 @@ All prices, ratios and headlines are simulated. Every response in this section h
 ```json
 {"data":{"symbol":"TCS","name":"Tata Consultancy Services","sector":"Information Technology","price":"3480.40","previous_close":"3471.00","change":"9.40","change_percent":"0.27","open":"3472.00","high":"3490.15","low":"3465.05","volume":2103311,"market_cap":"12592087200000.00"},"meta":{"simulated":true}}
 ```
+
+## Orders
+
+| Endpoint | Input | Success |
+|---|---|---|
+| `POST /orders` | An order | 201 and the order, or 200 if it was already placed |
+| `POST /orders/estimate` | An order without `client_order_id` | 200 and the expected price, fee, total and reservation. Nothing is stored |
+| `GET /orders` | `status`, `symbol`, `limit`, `offset` | Orders, newest first |
+| `GET /orders/:id` | none | An order with its trades |
+| `GET /trades` | `symbol`, `limit`, `offset` | Your trades, newest first |
+
+```json
+{"client_order_id":"3f1c","symbol":"TCS","side":"BUY","type":"MARKET","quantity":10}
+```
+
+- `client_order_id` is 1 to 64 letters, digits, hyphens or underscores. Send the same ID again to retry safely.
+- `quantity` is a whole number up to 1,000,000.
+- A market order fills at the current price plus slippage, up to the shares on offer in the current tick. The rest keeps filling until the market closes.
+- The `status` filter is `all`, `open`, `completed`, `stopped` (cancelled or expired) or `rejected`.
+- `waiting_for` explains why an active order has not finished.
+- A rejected order is stored. The response is an error with the codes above, and `fields.order_id` names the order.
+- The fee is 0.1% of the traded value, rounded down to the paisa.

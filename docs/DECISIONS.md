@@ -173,3 +173,33 @@
 - Choice: the MarketLab Index weighs all stocks by market value. Sectors with three or more stocks also get an index. Each starts near 10,000 at the start of the history.
 - Reason: real index names and values would suggest real data.
 - Alternative: imitate NIFTY and SENSEX.
+
+## D30. The fee is 0.1% of the traded value
+
+- Choice: one flat rate for buys and sells, rounded down to the paisa.
+- Reason: it is easy to check by hand and close to the total cost of a real delivery trade.
+- Alternative: model brokerage, taxes and exchange charges separately.
+
+## D31. Slippage and protection limits
+
+- Choice: slippage is 0.02% plus a tenth of the order's share of average daily volume, at most 1.5%. A market order never trades more than 3% from the price when it was placed.
+- Reason: small orders pay almost nothing, large ones visibly move the price against the trader, and the reservation always covers the fill.
+- Alternative: walk the simulated order book level by level.
+
+## D32. A rejected order is stored and returned as an error
+
+- Choice: `POST /orders` answers 422 with a code such as `INSUFFICIENT_FUNDS` and the ID of the stored order.
+- Reason: the spec asks both for a stored `REJECTED` status and for stable error codes. A retry gets the same answer.
+- Alternative: answer 201 with status `REJECTED`, which clients can mistake for success.
+
+## D33. `POST /orders/estimate` was added
+
+- Choice: an endpoint that prices an order with the same code that places it.
+- Reason: section 9 needs estimated cost and fees from the server, and section 7 has no endpoint for them.
+- Alternative: calculate in the browser, which section 4 forbids.
+
+## D34. The quote row is locked last
+
+- Choice: a fill locks the wallet, the order, the holding and then the quote that holds the remaining liquidity.
+- Reason: liquidity is shared between users, so it needs a lock. The worker's tick locks only quotes, so no cycle can form.
+- Alternative: let only the worker fill orders, which delays every market order by a tick.

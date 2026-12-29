@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/shopspring/decimal"
 
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/httpx"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/matching"
@@ -59,26 +58,14 @@ type quoteResponse struct {
 	MarketCap     string `json:"market_cap"`
 }
 
-func money(value decimal.Decimal) string {
-	return value.StringFixed(moneyPlaces)
-}
-
 func newQuoteResponse(q Quoted) quoteResponse {
 	return quoteResponse{
 		Symbol: q.Symbol, Name: q.Name, Sector: q.Sector,
-		Price: money(q.Price), PreviousClose: money(q.PreviousClose),
-		Change: money(q.Change()), ChangePercent: money(q.ChangePercent()),
-		Open: money(q.Open), High: money(q.High), Low: money(q.Low),
-		Volume: q.Volume, MarketCap: money(q.MarketCap()),
+		Price: httpx.Money(q.Price), PreviousClose: httpx.Money(q.PreviousClose),
+		Change: httpx.Money(q.Change()), ChangePercent: httpx.Money(q.ChangePercent()),
+		Open: httpx.Money(q.Open), High: httpx.Money(q.High), Low: httpx.Money(q.Low),
+		Volume: q.Volume, MarketCap: httpx.Money(q.MarketCap()),
 	}
-}
-
-func convert[From, To any](items []From, change func(From) To) []To {
-	converted := make([]To, len(items))
-	for i, item := range items {
-		converted[i] = change(item)
-	}
-	return converted
 }
 
 type statusResponse struct {
@@ -112,9 +99,9 @@ func (h *Handler) Overview(c *gin.Context) {
 		"status": statusResponse{
 			SimulatedAt: status.At.In(simulation.IST), Phase: status.Phase, Regime: status.Regime, Live: status.Live,
 		},
-		"indices": convert(indices, func(i Index) indexResponse {
+		"indices": httpx.Convert(indices, func(i Index) indexResponse {
 			return indexResponse{
-				Name: i.Name, Value: money(i.Value), Change: money(i.Change()), ChangePercent: money(i.ChangePercent()),
+				Name: i.Name, Value: httpx.Money(i.Value), Change: httpx.Money(i.Change()), ChangePercent: httpx.Money(i.ChangePercent()),
 			}
 		}),
 		"breadth": gin.H{"advancing": breadth.Advancing, "declining": breadth.Declining, "unchanged": breadth.Unchanged},
@@ -129,7 +116,7 @@ func (h *Handler) Ranking(ranking Ranking) gin.HandlerFunc {
 			return
 		}
 		stocks, err := h.reader.Ranked(c.Request.Context(), ranking, limit)
-		write(c, convert(stocks, newQuoteResponse), err)
+		write(c, httpx.Convert(stocks, newQuoteResponse), err)
 	}
 }
 
@@ -156,7 +143,7 @@ func (h *Handler) Stocks(c *gin.Context) {
 		return
 	}
 	page := search.Page.Meta(total)
-	httpx.WriteList(c, convert(stocks, newQuoteResponse), meta{Simulated: true, PageMeta: &page, Sectors: sectors})
+	httpx.WriteList(c, httpx.Convert(stocks, newQuoteResponse), meta{Simulated: true, PageMeta: &page, Sectors: sectors})
 }
 
 type fundamentalsResponse struct {
@@ -192,21 +179,21 @@ func (h *Handler) Stock(c *gin.Context) {
 	}
 	var earningsRatio *string
 	if ratio := detail.PriceToEarnings(); ratio != nil {
-		text := money(*ratio)
+		text := httpx.Money(*ratio)
 		earningsRatio = &text
 	}
 	write(c, detailResponse{
 		quoteResponse: newQuoteResponse(detail.Quoted),
 		Description:   detail.Description,
-		TickSize:      money(detail.TickSize),
+		TickSize:      httpx.Money(detail.TickSize),
 		Fundamentals: fundamentalsResponse{
-			PriceToEarnings: earningsRatio, PriceToBook: money(detail.PriceToBook()),
-			EarningsPerShare: money(detail.EarningsPerShare), BookValue: money(detail.BookValue),
-			DividendYield: money(detail.DividendYield()), DebtToEquity: money(detail.DebtToEquity),
-			Beta: money(detail.Beta), AverageVolume: detail.AverageVolume,
-			YearHigh: money(detail.YearHigh), YearLow: money(detail.YearLow),
+			PriceToEarnings: earningsRatio, PriceToBook: httpx.Money(detail.PriceToBook()),
+			EarningsPerShare: httpx.Money(detail.EarningsPerShare), BookValue: httpx.Money(detail.BookValue),
+			DividendYield: httpx.Money(detail.DividendYield()), DebtToEquity: httpx.Money(detail.DebtToEquity),
+			Beta: httpx.Money(detail.Beta), AverageVolume: detail.AverageVolume,
+			YearHigh: httpx.Money(detail.YearHigh), YearLow: httpx.Money(detail.YearLow),
 		},
-		Related: convert(detail.Related, newQuoteResponse),
+		Related: httpx.Convert(detail.Related, newQuoteResponse),
 	}, nil)
 }
 
@@ -221,8 +208,8 @@ type candleResponse struct {
 
 func newCandleResponse(candle simulation.Candle) candleResponse {
 	return candleResponse{
-		Time: candle.Start.In(simulation.IST), Open: money(candle.Open), High: money(candle.High),
-		Low: money(candle.Low), Close: money(candle.Close), Volume: candle.Volume,
+		Time: candle.Start.In(simulation.IST), Open: httpx.Money(candle.Open), High: httpx.Money(candle.High),
+		Low: httpx.Money(candle.Low), Close: httpx.Money(candle.Close), Volume: candle.Volume,
 	}
 }
 
@@ -234,7 +221,7 @@ func (h *Handler) History(c *gin.Context) {
 		return
 	}
 	candles, err := h.reader.History(c.Request.Context(), symbolOf(c), timeframe, limit)
-	write(c, convert(candles, newCandleResponse), err)
+	write(c, httpx.Convert(candles, newCandleResponse), err)
 }
 
 type levelResponse struct {
@@ -243,15 +230,15 @@ type levelResponse struct {
 }
 
 func newLevelResponse(level matching.Level) levelResponse {
-	return levelResponse{Price: money(level.Price), Quantity: level.Quantity}
+	return levelResponse{Price: httpx.Money(level.Price), Quantity: level.Quantity}
 }
 
 func (h *Handler) OrderBook(c *gin.Context) {
 	book, err := h.reader.Book(c.Request.Context(), symbolOf(c))
 	write(c, gin.H{
-		"price": money(book.Price),
-		"bids":  convert(book.Depth.Bids, newLevelResponse),
-		"asks":  convert(book.Depth.Asks, newLevelResponse),
+		"price": httpx.Money(book.Price),
+		"bids":  httpx.Convert(book.Depth.Bids, newLevelResponse),
+		"asks":  httpx.Convert(book.Depth.Asks, newLevelResponse),
 	}, err)
 }
 
@@ -269,8 +256,8 @@ func (h *Handler) Tape(c *gin.Context) {
 		return
 	}
 	prints, err := h.reader.Tape(c.Request.Context(), symbolOf(c), limit)
-	write(c, convert(prints, func(p Print) printResponse {
-		return printResponse{SimulatedAt: p.At.In(simulation.IST), Side: p.Side, Price: money(p.Price), Quantity: p.Quantity}
+	write(c, httpx.Convert(prints, func(p Print) printResponse {
+		return printResponse{SimulatedAt: p.At.In(simulation.IST), Side: p.Side, Price: httpx.Money(p.Price), Quantity: p.Quantity}
 	}), err)
 }
 
@@ -296,9 +283,9 @@ func (h *Handler) News(c *gin.Context) {
 		return
 	}
 	pageMeta := page.Meta(total)
-	httpx.WriteList(c, convert(news, func(n News) newsResponse {
+	httpx.WriteList(c, httpx.Convert(news, func(n News) newsResponse {
 		return newsResponse{
-			ID: n.ID, Symbol: n.Symbol, Headline: n.Headline, ImpactPercent: money(n.Impact.Mul(hundred)),
+			ID: n.ID, Symbol: n.Symbol, Headline: n.Headline, ImpactPercent: httpx.Money(n.Impact.Mul(hundred)),
 			Minutes: n.Minutes, SimulatedAt: n.At.In(simulation.IST),
 		}
 	}), meta{Simulated: true, PageMeta: &pageMeta})

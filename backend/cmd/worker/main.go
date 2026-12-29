@@ -10,6 +10,7 @@ import (
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/config"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/market"
+	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/orders"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/simulation"
 )
 
@@ -39,7 +40,10 @@ func run() error {
 		Tick:   settings.SimulatedMinute / simulation.TicksPerMinute,
 		Closed: settings.ClosedPeriod,
 	}
-	runner := market.NewRunner(pool, pace, logger, func(context.Context, market.Tick) error { return nil })
+	processor := orders.NewProcessor(pool, logger)
+	runner := market.NewRunner(pool, pace, logger, func(ctx context.Context, tick market.Tick) error {
+		return processor.AfterTick(ctx, tick.At, tick.Phase)
+	})
 	logger.InfoContext(ctx, "worker started", "simulated_minute", settings.SimulatedMinute, "closed_period", settings.ClosedPeriod)
 	err = runner.Run(ctx)
 	logger.InfoContext(ctx, "worker stopped")

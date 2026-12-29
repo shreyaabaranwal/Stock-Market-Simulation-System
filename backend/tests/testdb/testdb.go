@@ -15,7 +15,10 @@ import (
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
 )
 
-const cleanupTimeout = 30 * time.Second
+const (
+	cleanupTimeout     = 30 * time.Second
+	maximumConnections = 4
+)
 
 type Database struct {
 	Name  string
@@ -29,7 +32,7 @@ func New(t *testing.T) Database {
 	if err != nil {
 		t.Fatalf("integration tests need a real Postgres, use make up and make test: %v", err)
 	}
-	admin := open(t, settings.Postgres)
+	admin := open(t, settings.Postgres, 1)
 
 	name := "marketlab_test_" + strings.ToLower(rand.Text())
 	quoted := pgx.Identifier{name}.Sanitize()
@@ -49,12 +52,12 @@ func New(t *testing.T) Database {
 	}
 
 	settings.Postgres.Database = name
-	return Database{Name: name, Pool: open(t, settings.Postgres), Admin: admin}
+	return Database{Name: name, Pool: open(t, settings.Postgres, maximumConnections), Admin: admin}
 }
 
-func open(t *testing.T, settings config.Postgres) *pgxpool.Pool {
+func open(t *testing.T, settings config.Postgres, connections int32) *pgxpool.Pool {
 	t.Helper()
-	pool, err := database.OpenPostgres(t.Context(), settings)
+	pool, err := database.OpenPostgres(t.Context(), settings, func(c *pgxpool.Config) { c.MaxConns = connections })
 	if err != nil {
 		t.Fatal(err)
 	}

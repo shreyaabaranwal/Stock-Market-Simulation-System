@@ -6,7 +6,7 @@ MarketLab is a stock market simulator that uses only virtual money. Every price,
 
 ## Status
 
-Early development. The API supports accounts, sessions and profiles, and a worker runs the simulated market. There are no trading features or web pages yet. See [docs/PROGRESS.md](docs/PROGRESS.md) for the state of each milestone.
+Early development. The API supports accounts, market data and market orders, and a worker runs the simulated market. There are no web pages yet. See [docs/PROGRESS.md](docs/PROGRESS.md) for the state of each milestone.
 
 ## Quick start
 

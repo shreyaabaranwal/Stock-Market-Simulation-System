@@ -12,7 +12,9 @@ import (
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/config"
 )
 
-func OpenPostgres(ctx context.Context, settings config.Postgres) (*pgxpool.Pool, error) {
+func OpenPostgres(
+	ctx context.Context, settings config.Postgres, adjust ...func(*pgxpool.Config),
+) (*pgxpool.Pool, error) {
 	address := url.URL{
 		Scheme: "postgres",
 		User:   url.UserPassword(settings.User, settings.Password.Reveal()),
@@ -26,6 +28,9 @@ func OpenPostgres(ctx context.Context, settings config.Postgres) (*pgxpool.Pool,
 	poolConfig, err := pgxpool.ParseConfig(address.String())
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres settings: %w", err)
+	}
+	for _, change := range adjust {
+		change(poolConfig)
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {

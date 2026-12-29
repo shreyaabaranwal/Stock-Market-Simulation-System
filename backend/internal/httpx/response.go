@@ -5,9 +5,12 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/apperr"
 )
+
+const moneyPlaces = 2
 
 type successBody struct {
 	Data any `json:"data"`
@@ -30,6 +33,18 @@ func WriteData(c *gin.Context, status int, data any) {
 
 func WriteList(c *gin.Context, data, meta any) {
 	c.JSON(http.StatusOK, successBody{Data: data, Meta: meta})
+}
+
+func Money(amount decimal.Decimal) string {
+	return amount.StringFixed(moneyPlaces)
+}
+
+func Convert[From, To any](items []From, change func(From) To) []To {
+	converted := make([]To, len(items))
+	for i, item := range items {
+		converted[i] = change(item)
+	}
+	return converted
 }
 
 func WriteError(c *gin.Context, err error) {

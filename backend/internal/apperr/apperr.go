@@ -30,6 +30,19 @@ func StockNotFound() *Error {
 	return New(http.StatusNotFound, "STOCK_NOT_FOUND", "This stock is not listed.")
 }
 
+func OrderNotFound() *Error {
+	return New(http.StatusNotFound, "ORDER_NOT_FOUND", "This order does not exist.")
+}
+
+func ClientOrderIDReused() *Error {
+	return New(http.StatusConflict, "CLIENT_ORDER_ID_REUSED", "This client order ID was used for a different order.").
+		withFields(map[string]string{"client_order_id": "This ID was used for a different order."})
+}
+
+func OrderRejected(code, reason, orderID string) *Error {
+	return New(http.StatusUnprocessableEntity, code, reason).withFields(map[string]string{"order_id": orderID})
+}
+
 func MethodNotAllowed() *Error {
 	return New(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "This method is not supported here.")
 }

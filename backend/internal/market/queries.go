@@ -14,6 +14,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/apperr"
+	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/httpx"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/matching"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/simulation"
@@ -29,7 +30,6 @@ const (
 	quoteTables            = "stocks s JOIN stock_quotes q USING (symbol)"
 	changeRatio            = "(q.price - q.previous_close) / q.previous_close"
 	percentPlaces          = 2
-	moneyPlaces            = 2
 	ratioPlaces            = 2
 	hoursSourceRows        = 60
 	fifteenMinuteSourceRow = 15
@@ -98,8 +98,12 @@ type Status struct {
 }
 
 func (r *Reader) Status(ctx context.Context) (Status, error) {
+	return ReadStatus(ctx, r.pool)
+}
+
+func ReadStatus(ctx context.Context, db database.Querier) (Status, error) {
 	var s Status
-	err := r.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		SELECT simulated_at, phase, regime, now() < next_tick_at + $1::interval FROM market_state`, staleAfter).
 		Scan(&s.At, &s.Phase, &s.Regime, &s.Live)
 	if err != nil {

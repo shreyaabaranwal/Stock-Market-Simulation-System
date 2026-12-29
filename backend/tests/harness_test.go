@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/shopspring/decimal"
 
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/config"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
@@ -42,6 +44,8 @@ func start(t *testing.T, changes ...func(*config.API)) *application {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings.InitialCapital = decimal.RequireFromString("1000000.00")
+	settings.UserLimitPerMinute = 100_000
 	for _, change := range changes {
 		change(&settings)
 	}
@@ -54,7 +58,7 @@ func serve(t *testing.T, db testdb.Database, settings config.API, redisClient *r
 	t.Helper()
 	offset := &atomic.Int64{}
 	handler, err := server.New(server.Dependencies{
-		Settings: settings, Logger: silent, Pool: db.Pool, Redis: redisClient,
+		Settings: settings, Logger: slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelError})), Pool: db.Pool, Redis: redisClient,
 		Now: func() time.Time { return time.Now().Add(time.Duration(offset.Load())) },
 	})
 	if err != nil {
