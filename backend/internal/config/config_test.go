@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/shopspring/decimal"
 )
 
 const (
@@ -29,6 +32,11 @@ func validEnvironment() map[string]string {
 		"REDIS_HOST":        "localhost",
 		"REDIS_PORT":        "6379",
 		"JWT_SECRET":        testJWT,
+
+		"CORS_ALLOWED_ORIGINS":  "http://localhost:5173, https://marketlab.example",
+		"INITIAL_CAPITAL":       "1000000.00",
+		"AUTH_LIMIT_PER_MINUTE": "20",
+		"USER_LIMIT_PER_MINUTE": "600",
 	}
 }
 
@@ -54,8 +62,13 @@ func TestLoadAPIReadsEveryValue(t *testing.T) {
 		},
 		Redis:     Redis{Host: "localhost", Port: 6379},
 		JWTSecret: testJWT,
+
+		AllowedOrigins:     []string{"http://localhost:5173", "https://marketlab.example"},
+		InitialCapital:     decimal.RequireFromString("1000000.00"),
+		AuthLimitPerMinute: 20,
+		UserLimitPerMinute: 600,
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatal("loaded configuration differs from the environment")
 	}
 	if address := got.Redis.Address(); address != "localhost:6379" {
@@ -89,6 +102,11 @@ func TestLoadAPIRejectsInvalidValuesWithoutRepeatingThem(t *testing.T) {
 		"POSTGRES_PASSWORD": "shortpass",
 		"POSTGRES_SSLMODE":  "prefer",
 		"JWT_SECRET":        "tooshortsecret",
+
+		"CORS_ALLOWED_ORIGINS":  "http://localhost:5173/path",
+		"INITIAL_CAPITAL":       "100.005",
+		"AUTH_LIMIT_PER_MINUTE": "-3",
+		"USER_LIMIT_PER_MINUTE": "many",
 	}
 	for name, value := range invalid {
 		t.Run(name, func(t *testing.T) {

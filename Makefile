@@ -6,7 +6,7 @@ LINT := backend/bin/golangci-lint-$(LINT_VERSION)
 WITH_ENV := ../scripts/with-env.sh
 
 help:
-	@echo "make env       create .env from .env.example with random secrets"
+	@echo "make env       create .env, or add missing settings to it"
 	@echo "make up        start Postgres and Redis and wait until they are healthy"
 	@echo "make down      stop Postgres and Redis, keeping the data"
 	@echo "make migrate   apply database migrations"
