@@ -1,12 +1,52 @@
 .DEFAULT_GOAL := help
-.PHONY: help env check
+.PHONY: help env check up down migrate api build fmt lint test
+
+LINT_VERSION := v2.16.0
+LINT := backend/bin/golangci-lint-$(LINT_VERSION)
+WITH_ENV := ../scripts/with-env.sh
 
 help:
-	@echo "make env     create .env from .env.example with random secrets"
-	@echo "make check   verify the repository layout and ignore rules"
+	@echo "make env       create .env from .env.example with random secrets"
+	@echo "make up        start Postgres and Redis and wait until they are healthy"
+	@echo "make down      stop Postgres and Redis, keeping the data"
+	@echo "make migrate   apply database migrations"
+	@echo "make api       run the API"
+	@echo "make build     compile the backend into backend/bin"
+	@echo "make fmt       format the backend"
+	@echo "make lint      lint the backend"
+	@echo "make test      run the backend tests, needs make up"
+	@echo "make check     verify the repository layout and ignore rules"
 
 env:
 	@./scripts/create-env.sh
 
 check:
 	@./scripts/check-structure.sh
+
+up:
+	docker compose up --detach --wait
+
+down:
+	docker compose down
+
+migrate:
+	cd backend && $(WITH_ENV) go run ./cmd/migrate
+
+api:
+	cd backend && $(WITH_ENV) go run ./cmd/api
+
+build:
+	cd backend && go build -o bin/ ./cmd/...
+
+fmt: $(LINT)
+	cd backend && ../$(LINT) fmt
+
+lint: $(LINT)
+	cd backend && ../$(LINT) run ./...
+
+test:
+	cd backend && $(WITH_ENV) go test -race ./...
+
+$(LINT):
+	cd backend && GOBIN=$(CURDIR)/backend/bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(LINT_VERSION)
+	mv backend/bin/golangci-lint $@
