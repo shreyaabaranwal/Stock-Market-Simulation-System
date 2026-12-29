@@ -44,7 +44,7 @@ const validRows = `
 `
 
 const insertOrder = `INSERT INTO orders (user_id, client_order_id, symbol, side, type, time_in_force, quantity,
-	filled_quantity, limit_price, reserved_cash, status, reason, simulated_at) VALUES ('` + userID + `', `
+	filled_quantity, limit_price, reserved_cash, status, reason, simulated_at, expires_at) VALUES ('` + userID + `', `
 
 const insertTrade = `INSERT INTO trades (order_id, execution_sequence, user_id, symbol, side, quantity, price, gross, fee,
 	realised_pnl, simulated_at) VALUES ('` + orderID + `', `
@@ -87,7 +87,7 @@ func TestSchemaRefusesBadRows(t *testing.T) {
 		{"trade missing from the ledger", secondTrade, checkViolation, "trades_booked_in_ledger"},
 		{"filled quantity without a trade", "UPDATE orders SET filled_quantity = 2", checkViolation, "orders_match_trades"},
 		{"active buy reserving nothing", "UPDATE orders SET reserved_cash = 0", checkViolation, "orders_active_is_funded"},
-		{"active market order without protection", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,NULL,5,'OPEN',NULL,now())", checkViolation, "orders_active_is_funded"},
+		{"active market order without protection", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,NULL,5,'OPEN',NULL,now(),now())", checkViolation, "orders_active_is_funded"},
 		{"ledger update", "UPDATE wallet_transactions SET amount = 1", restrictViolation, ""},
 		{"ledger delete", "DELETE FROM wallet_transactions", restrictViolation, ""},
 		{"ledger truncate", "TRUNCATE wallet_transactions", restrictViolation, ""},
@@ -101,13 +101,15 @@ func TestSchemaRefusesBadRows(t *testing.T) {
 		{"filled status with shares left", "UPDATE orders SET status = 'FILLED', reserved_cash = 0", checkViolation, "orders_status_matches_fill"},
 		{"cancelled without a reason", "UPDATE orders SET status = 'CANCELLED', reserved_cash = 0", checkViolation, "orders_reason_when_stopped"},
 		{"unknown status", "UPDATE orders SET status = 'LOST'", checkViolation, ""},
-		{"repeated client order id", insertOrder + "'c1','TCS','BUY','LIMIT','GTC',1,0,1,5,'OPEN',NULL,now())", uniqueViolation, "orders_client_id_unique"},
-		{"limit order without a price", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,NULL,5,'OPEN',NULL,now())", checkViolation, "orders_price_matches_type"},
-		{"market order with a limit price", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,5,0,'REJECTED','why',now())", checkViolation, "orders_price_matches_type"},
-		{"zero quantity", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',0,0,5,5,'OPEN',NULL,now())", checkViolation, ""},
-		{"sell order reserving cash", insertOrder + "'c2','TCS','SELL','LIMIT','GTC',1,0,5,5,'OPEN',NULL,now())", checkViolation, "orders_reservation_only_when_buying"},
-		{"finished order reserving cash", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,5,5,'CANCELLED','why',now())", checkViolation, "orders_reservation_only_when_buying"},
-		{"unknown stock", insertOrder + "'c2','NONE','BUY','LIMIT','GTC',1,0,5,5,'OPEN',NULL,now())", foreignKeyViolation, ""},
+		{"repeated client order id", insertOrder + "'c1','TCS','BUY','LIMIT','GTC',1,0,1,5,'OPEN',NULL,now(),NULL)", uniqueViolation, "orders_client_id_unique"},
+		{"limit order without a price", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,NULL,5,'OPEN',NULL,now(),NULL)", checkViolation, "orders_price_matches_type"},
+		{"market order with a limit price", insertOrder + "'c2','TCS','BUY','MARKET','DAY',1,0,5,0,'CANCELLED','why',now(),now())", checkViolation, "orders_price_matches_type"},
+		{"zero quantity", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',0,0,5,5,'OPEN',NULL,now(),NULL)", checkViolation, ""},
+		{"sell order reserving cash", insertOrder + "'c2','TCS','SELL','LIMIT','GTC',1,0,5,5,'OPEN',NULL,now(),NULL)", checkViolation, "orders_reservation_only_when_buying"},
+		{"finished order reserving cash", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,5,5,'CANCELLED','why',now(),NULL)", checkViolation, "orders_reservation_only_when_buying"},
+		{"rejection without a code", insertOrder + "'c2','TCS','BUY','LIMIT','GTC',1,0,5,0,'REJECTED','why',now(),NULL)", checkViolation, "orders_rejection_has_code"},
+		{"day order without an expiry", insertOrder + "'c2','TCS','BUY','LIMIT','DAY',1,0,5,5,'OPEN',NULL,now(),NULL)", checkViolation, "orders_day_orders_expire"},
+		{"unknown stock", insertOrder + "'c2','NONE','BUY','LIMIT','GTC',1,0,5,5,'OPEN',NULL,now(),NULL)", foreignKeyViolation, ""},
 		{"repeated execution", insertTrade + "1, '" + userID + "','TCS','BUY',1,100,100,0,0,now())", uniqueViolation, "trades_execution_unique"},
 		{"trade for another user", insertTrade + "2, '" + otherID + "','TCS','BUY',1,100,100,0,0,now())", foreignKeyViolation, "trades_match_order"},
 		{"trade on the other side", insertTrade + "2, '" + userID + "','TCS','SELL',1,100,100,0,0,now())", foreignKeyViolation, "trades_match_order"},
