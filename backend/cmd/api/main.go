@@ -14,6 +14,7 @@ import (
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/config"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/httpx"
+	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/server"
 )
 
 const shutdownGrace = 10 * time.Second
@@ -44,10 +45,9 @@ func run() error {
 	redisClient := database.OpenRedis(settings.Redis)
 	defer func() { _ = redisClient.Close() }()
 
-	router, err := newRouter(logger,
-		httpx.Dependency{Name: "postgres", Required: true, Ping: pool.Ping},
-		httpx.Dependency{Name: "redis", Ping: database.PingRedis(redisClient)},
-	)
+	router, err := server.New(server.Dependencies{
+		Settings: settings, Logger: logger, Pool: pool, Redis: redisClient, Now: time.Now,
+	})
 	if err != nil {
 		return err
 	}

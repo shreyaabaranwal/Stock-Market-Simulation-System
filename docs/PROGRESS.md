@@ -1,13 +1,13 @@
 # Progress
 
-Next milestone: **M3**
+Next milestone: **M4**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
 | M0 | Repository audit and structure | Done | `make check` |
 | M1 | Config, logging, database pool, migration runner, health checks, Compose | Done | `make up && make lint test build` |
 | M2 | Schema, constraints, ledger trigger | Done | `make up && make verify` |
-| M3 | Auth, profile, wallet creation, rate limiting | Not started | |
+| M3 | Auth, profile, wallet creation, rate limiting | Done | `make up && make verify` |
 | M4 | Price model, session clock, candle aggregator | Not started | |
 | M5 | Seed data, worker, persistence, restart recovery | Not started | |
 | M6 | Market and stock endpoints | Not started | |
@@ -54,10 +54,16 @@ The schema has 15 tables of its own. 52 test cases insert or change a bad row an
 
 Decisions: D12 to D15 in [DECISIONS.md](DECISIONS.md).
 
+## M3
+
+Integration tests use a real Postgres and Redis. They cover registration with a funded wallet, equal answers and similar timing for an unknown email and a wrong password, token rotation, reuse detection, eight refreshes at once, expiry, log out, CORS, body limits, and rate limiting with Redis up and down.
+
+Decisions: D16 to D19 in [DECISIONS.md](DECISIONS.md).
+
 ## Known gaps
 
-- `JWT_SECRET` is checked at startup but nothing uses it until M3.
-- `CORS_ALLOWED_ORIGINS` was removed from `.env.example`. M3 adds it back with the CORS allowlist, the rate limits and the request size limit.
+- There is no password change, password reset or email verification. The spec does not ask for them.
+- The API trusts no proxy headers. Behind a proxy, every client would share one address for rate limiting. M17 must set the trusted proxy.
 - Redis has no password and listens only on the local machine. A deployment on a shared network needs one.
 - The backend has no Dockerfile, so Compose runs only Postgres and Redis. M17 needs one for each backend program as well as the frontend.
 - The development machine has Node 20, which is past end of life. Move to a supported LTS release before M12.

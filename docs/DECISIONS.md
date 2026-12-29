@@ -89,3 +89,27 @@
 - Choice: `bigint` quantities and `CHECK (... IN ...)` instead of Postgres enum types.
 - Reason: whole shares keep every trade value exact to the paisa, and a check is easier to change in a migration.
 - Alternative: fractional shares and enum types.
+
+## D16. Two packages were added to the layout
+
+- Choice: `internal/server` builds the router and `internal/ratelimit` holds the limiters.
+- Reason: integration tests need the same router as `cmd/api`, and a `main` package cannot be imported.
+- Alternative: keep the router in `cmd/api`, which leaves the integration tests with a copy.
+
+## D17. Auth rate limiting falls back to memory
+
+- Choice: when Redis fails, each API process limits by itself and tries Redis again after five seconds.
+- Reason: the limit must never switch off. Limits are per process during an outage, so they are looser with several copies.
+- Alternative: refuse every login while Redis is down.
+
+## D18. Refresh token reuse has no grace period
+
+- Choice: a second use of a token always revokes the whole family, even when two requests arrive together.
+- Reason: the spec asks for it, and a grace period also helps a thief.
+- Alternative: accept a repeat within a few seconds, which is kinder when a response is lost.
+
+## D19. Every market endpoint needs a login
+
+- Choice: only health checks and auth routes are public.
+- Reason: the spec limits requests by user everywhere except the auth routes, which needs a user.
+- Alternative: public market data limited by address.
