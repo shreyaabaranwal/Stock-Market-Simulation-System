@@ -1,6 +1,6 @@
 # Progress
 
-Next milestone: **M4**
+Next milestone: **M5**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
@@ -8,7 +8,7 @@ Next milestone: **M4**
 | M1 | Config, logging, database pool, migration runner, health checks, Compose | Done | `make up && make lint test build` |
 | M2 | Schema, constraints, ledger trigger | Done | `make up && make verify` |
 | M3 | Auth, profile, wallet creation, rate limiting | Done | `make up && make verify` |
-| M4 | Price model, session clock, candle aggregator | Not started | |
+| M4 | Price model, session clock, candle aggregator | Done | `cd backend && go test -race -count=1 ./internal/simulation` |
 | M5 | Seed data, worker, persistence, restart recovery | Not started | |
 | M6 | Market and stock endpoints | Not started | |
 | M7 | Accounting, market orders, idempotency | Not started | |
@@ -59,6 +59,16 @@ Decisions: D12 to D15 in [DECISIONS.md](DECISIONS.md).
 Integration tests use a real Postgres and Redis. They cover registration with a funded wallet, equal answers and similar timing for an unknown email and a wrong password, token rotation, reuse detection, eight refreshes at once, expiry, log out, CORS, cross-site requests, body limits, and rate limiting with Redis up, down and hanging.
 
 Decisions: D16 to D19 in [DECISIONS.md](DECISIONS.md).
+
+## M4
+
+The `simulation` package is pure: time, seed and state are passed in. Tests check that a seed always gives the same market, that saved state continues exactly, and that candles aggregate the same way in one step or several.
+
+Over 3,000 simulated sessions, volatility and volume stay within 10% of their configured values and the covariance between stocks within 20% of what their betas imply. No tick moves a price by more than 1%.
+
+Results repeat exactly on one processor type. Go may round floating-point arithmetic differently on another, such as ARM.
+
+Decisions: D20 to D23 in [DECISIONS.md](DECISIONS.md).
 
 ## Known gaps
 
