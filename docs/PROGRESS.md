@@ -1,11 +1,11 @@
 # Progress
 
-Next milestone: **M1**
+Next milestone: **M2**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
 | M0 | Repository audit and structure | Done | `make check` |
-| M1 | Config, logging, database pool, migration runner, health checks, Compose | Not started | |
+| M1 | Config, logging, database pool, migration runner, health checks, Compose | Done | `make up && make lint test build` |
 | M2 | Schema, constraints, ledger trigger | Not started | |
 | M3 | Auth, profile, wallet creation, rate limiting | Not started | |
 | M4 | Price model, session clock, candle aggregator | Not started | |
@@ -29,9 +29,28 @@ Audit: the clone and its remote had no commits and no files, so there was no exi
 
 Decisions: D1 to D5 in [DECISIONS.md](DECISIONS.md).
 
+## M1
+
+Automated tests cover configuration, secret redaction, error responses, request logs, clean shutdown, and migrations that run repeatedly, concurrently or fail halfway. One test cuts off a real Postgres database and checks that readiness fails and then recovers.
+
+To check the outage by hand, run `make up`, `make migrate` and `make api`, then in a second terminal:
+
+```
+docker compose stop postgres
+curl -i localhost:8080/readyz
+docker compose up --detach --wait postgres
+curl -i localhost:8080/readyz
+```
+
+The first `curl` returns 503 and the second returns 200, without restarting the API.
+
+Decisions: D6 to D11 in [DECISIONS.md](DECISIONS.md).
+
 ## Known gaps
 
-- There is no `go.mod` or `package.json`. M1 and M12 add them with the first code.
-- The development machine has Go 1.26.0, while 1.26.12 and 1.27.5 are available. Choose the version to pin in M1.
+- `JWT_SECRET` is checked at startup but nothing uses it until M3.
+- `CORS_ALLOWED_ORIGINS` was removed from `.env.example`. M3 adds it back with the CORS allowlist, the rate limits and the request size limit.
+- Redis has no password and listens only on the local machine. A deployment on a shared network needs one.
+- The backend has no Dockerfile, so Compose runs only Postgres and Redis. M17 needs one for each backend program as well as the frontend.
 - The development machine has Node 20, which is past end of life. Move to a supported LTS release before M12.
 - M17 requires `docker compose up --build` to work from a fresh clone, but section 8 requires a missing secret to stop startup. M17 must settle how secrets are generated on first run.
