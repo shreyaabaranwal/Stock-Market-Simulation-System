@@ -56,9 +56,9 @@
 
 ## D10. Pinned versions
 
-- Choice: Go 1.27.5, Postgres 19.0, Redis 8.12.2 and golangci-lint 2.16.0, the latest stable releases on 30 December 2026.
-- Reason: section 2 of the spec asks for the latest stable versions, pinned.
-- Alternative: Postgres 18.7, which has had more patch releases than the new 19 series.
+- Choice: Go 1.27.5, Redis 8.12.2 and golangci-lint 2.16.0, the latest stable releases on 30 December 2026, and Postgres 18.7.
+- Reason: section 2 of the spec asks for the latest stable versions, pinned; the owner chose Postgres 18 because it has had more patch releases than the new 19 series.
+- Alternative: Postgres 19.0, the newest release, which cannot share a data volume with 18.7.
 
 ## D11. Integration tests fail when Postgres is missing
 
