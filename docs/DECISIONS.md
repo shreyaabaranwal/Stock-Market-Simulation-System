@@ -113,3 +113,27 @@
 - Choice: only health checks and auth routes are public.
 - Reason: the spec limits requests by user everywhere except the auth routes, which needs a user.
 - Alternative: public market data limited by address.
+
+## D20. Each simulation step has its own random generator
+
+- Choice: seed the generator with the market seed and the step number.
+- Reason: a restart needs only the saved state and step, and gives exactly the prices that an uninterrupted run would give.
+- Alternative: save the internal state of one long-lived generator.
+
+## D21. A tick is 15 simulated seconds
+
+- Choice: four ticks for each simulated minute, 1,500 for each session. The first is at 09:15:00 and the last at 15:29:45.
+- Reason: a minute candle needs several prices to have a body and wicks.
+- Alternative: one tick per minute, which gives flat minute candles.
+
+## D22. Prices do not gap overnight
+
+- Choice: each session continues from the last price of the session before.
+- Reason: closed periods are skipped, so nothing happens in them.
+- Alternative: a random opening gap, which is more realistic but looks like a fault in a short simulation.
+
+## D23. News is part of each stock's configured volatility
+
+- Choice: the variance that news adds is taken out of the random part of the price.
+- Reason: a stock then moves as much as its configured volatility says. Tests check this over 3,000 sessions.
+- Alternative: add news on top, which makes every stock wilder than configured.
