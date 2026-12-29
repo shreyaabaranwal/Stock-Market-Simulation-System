@@ -44,6 +44,10 @@ func New(t *testing.T) Database {
 		}
 	})
 
+	if _, err := admin.Exec(t.Context(), "ALTER DATABASE "+quoted+" SET synchronous_commit = off"); err != nil {
+		t.Fatalf("configure test database: %v", err)
+	}
+
 	settings.Postgres.Database = name
 	return Database{Name: name, Pool: open(t, settings.Postgres), Admin: admin}
 }

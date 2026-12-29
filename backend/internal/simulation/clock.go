@@ -17,7 +17,7 @@ const (
 
 	SessionMinutes     = closeMinute - openMinute
 	TickLength         = 15 * time.Second
-	TicksPerMinute     = int(time.Minute / TickLength)
+	TicksPerMinute     = 4
 	TicksPerSession    = SessionMinutes * TicksPerMinute
 	tradingDaysPerYear = 252
 )
