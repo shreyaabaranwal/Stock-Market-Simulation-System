@@ -46,6 +46,14 @@ func BodyTooLarge() *Error {
 	return New(http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE", "The request body is too large.")
 }
 
+func UnsupportedMediaType() *Error {
+	return New(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Send the request body as application/json.")
+}
+
+func OriginNotAllowed() *Error {
+	return New(http.StatusForbidden, "ORIGIN_NOT_ALLOWED", "Requests from this site are not allowed.")
+}
+
 func Validation(fields map[string]string) *Error {
 	return New(http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Check the highlighted fields.").withFields(fields)
 }

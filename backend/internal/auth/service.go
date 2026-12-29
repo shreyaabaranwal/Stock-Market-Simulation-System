@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -63,22 +64,25 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 		if err := portfolio.OpenWallet(ctx, tx, user.ID, s.initialCapital); err != nil {
 			return err
 		}
-		session, err = s.startSession(ctx, tx, user, uuid.New())
+		session, err = s.startSession(ctx, tx, user, uuid.New(), s.now().Add(RefreshTokenLifetime))
 		return err
 	})
 	return session, err
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (Session, error) {
-	if len(password) > maximumPasswordLength {
+	if len(password) > maximumPasswordBytes {
 		return Session{}, apperr.InvalidCredentials()
 	}
-	user, hash, err := users.FindCredentials(ctx, s.pool, users.NormaliseEmail(email))
+	email = users.NormaliseEmail(email)
+	problems := map[string]string{}
+	users.CheckEmail(email, problems)
+	if len(problems) > 0 {
+		return Session{}, s.refuseUnknownEmail(ctx, password)
+	}
+	user, hash, err := users.FindCredentials(ctx, s.pool, email)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if err := s.hasher.VerifyDecoy(ctx, password); err != nil {
-			return Session{}, err
-		}
-		return Session{}, apperr.InvalidCredentials()
+		return Session{}, s.refuseUnknownEmail(ctx, password)
 	}
 	if err != nil {
 		return Session{}, err
@@ -96,10 +100,17 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 		if err := deleteExpiredTokens(ctx, tx, user.ID, s.now()); err != nil {
 			return err
 		}
-		session, err = s.startSession(ctx, tx, user, uuid.New())
+		session, err = s.startSession(ctx, tx, user, uuid.New(), s.now().Add(RefreshTokenLifetime))
 		return err
 	})
 	return session, err
+}
+
+func (s *Service) refuseUnknownEmail(ctx context.Context, password string) error {
+	if err := s.hasher.VerifyDecoy(ctx, password); err != nil {
+		return err
+	}
+	return apperr.InvalidCredentials()
 }
 
 func (s *Service) Refresh(ctx context.Context, token string) (Session, error) {
@@ -127,7 +138,7 @@ func (s *Service) Refresh(ctx context.Context, token string) (Session, error) {
 		if err != nil {
 			return err
 		}
-		session, err = s.startSession(ctx, tx, user, stored.familyID)
+		session, err = s.startSession(ctx, tx, user, stored.familyID, stored.expiresAt)
 		accepted = err == nil
 		return err
 	})
@@ -153,14 +164,14 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	})
 }
 
-func (s *Service) startSession(ctx context.Context, tx pgx.Tx, user users.User, familyID uuid.UUID) (Session, error) {
+func (s *Service) startSession(
+	ctx context.Context, tx pgx.Tx, user users.User, familyID uuid.UUID, refreshExpiresAt time.Time,
+) (Session, error) {
 	refreshToken, hash, err := newRefreshToken()
 	if err != nil {
 		return Session{}, err
 	}
-	now := s.now()
-	refreshExpiresAt := now.Add(RefreshTokenLifetime)
-	if err := insertRefreshToken(ctx, tx, user.ID, familyID, hash, now, refreshExpiresAt); err != nil {
+	if err := insertRefreshToken(ctx, tx, user.ID, familyID, hash, s.now(), refreshExpiresAt); err != nil {
 		return Session{}, err
 	}
 	accessToken, accessExpiresAt, err := s.accessTokens.Issue(user.ID)
@@ -175,14 +186,14 @@ func (s *Service) startSession(ctx context.Context, tx pgx.Tx, user users.User, 
 
 const (
 	minimumPasswordLength = 10
-	maximumPasswordLength = 128
+	maximumPasswordBytes  = 128
 )
 
 func checkPassword(password string, problems map[string]string) {
-	if len(password) < minimumPasswordLength {
+	if utf8.RuneCountInString(password) < minimumPasswordLength {
 		problems["password"] = fmt.Sprintf("Use at least %d characters.", minimumPasswordLength)
 	}
-	if len(password) > maximumPasswordLength {
-		problems["password"] = fmt.Sprintf("Use at most %d characters.", maximumPasswordLength)
+	if len(password) > maximumPasswordBytes {
+		problems["password"] = fmt.Sprintf("Use at most %d bytes.", maximumPasswordBytes)
 	}
 }

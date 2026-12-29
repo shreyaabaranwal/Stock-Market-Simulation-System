@@ -68,6 +68,7 @@ func TestRegistrationProblems(t *testing.T) {
 	c.expect(http.MethodPost, registerPath, valid("email", strings.ToUpper(existing.User.Email)), 409, "EMAIL_TAKEN")
 	c.expect(http.MethodPost, registerPath, valid("email", "Name <a@example.com>"), 422, `"email":`)
 	c.expect(http.MethodPost, registerPath, valid("password", "short"), 422, `"password":`)
+	c.expect(http.MethodPost, registerPath, valid("password", "🙂🙂🙂"), 422, `"password":`)
 	c.expect(http.MethodPost, registerPath, valid("password", strings.Repeat("x", 129)), 422, `"password":`)
 	c.expect(http.MethodPost, registerPath, valid("display_name", "  "), 422, `"display_name":`)
 	c.expect(http.MethodPost, registerPath, valid("balance", "999"), 400, `"balance":"This field is not recognised."`)
@@ -87,6 +88,9 @@ func TestLoginGivesTheSameAnswerForUnknownEmailAndWrongPassword(t *testing.T) {
 		started := time.Now()
 		got := c.expect(http.MethodPost, loginPath, map[string]string{"email": email, "password": secret}, 401, "INVALID_CREDENTIALS")
 		return got.body, time.Since(started)
+	}
+	for _, invalid := range []string{"a\x00@example.com", "", "nonsense"} {
+		attempt(invalid, password)
 	}
 	const rounds = 15
 	var unknown, wrong []time.Duration
@@ -173,7 +177,9 @@ func TestSessionsExpireAndLogOut(t *testing.T) {
 	c.expect(http.MethodPost, refreshPath, nil, 401, "SESSION_EXPIRED")
 
 	late, _ := app.register(t)
-	app.advance(15 * 24 * time.Hour)
+	app.advance(13 * 24 * time.Hour)
+	late.adopt(late.expect(http.MethodPost, refreshPath, nil, 200, ""))
+	app.advance(2 * 24 * time.Hour)
 	late.expect(http.MethodPost, refreshPath, nil, 401, "SESSION_EXPIRED")
 	late.cookie = ""
 	late.expect(http.MethodPost, refreshPath, nil, 401, "SESSION_EXPIRED")
@@ -258,6 +264,24 @@ func TestStandardResponsesAndCORS(t *testing.T) {
 			t.Errorf("%s: headers = %v", origin, got.header)
 		}
 	}
+}
+
+func TestOtherSitesCannotStartOrEndASession(t *testing.T) {
+	t.Parallel()
+	app := start(t, func(s *config.API) { s.AllowedOrigins = []string{"https://good.example"} })
+	c, registered := app.register(t)
+	credentials := map[string]string{"email": registered.User.Email, "password": password}
+
+	c.header.Set("Origin", "https://evil.example")
+	for _, path := range []string{loginPath, refreshPath, logoutPath} {
+		if got := c.expect(http.MethodPost, path, credentials, 403, "ORIGIN_NOT_ALLOWED"); got.cookie != nil {
+			t.Errorf("%s changed the cookie", path)
+		}
+	}
+	c.header.Set("Origin", "https://good.example")
+	c.expect(http.MethodPost, loginPath, credentials, 200, "access_token")
+	c.header.Set("Content-Type", "text/plain")
+	c.expect(http.MethodPost, loginPath, credentials, 415, "UNSUPPORTED_MEDIA_TYPE")
 }
 
 func TestReadinessReportsALostRedis(t *testing.T) {

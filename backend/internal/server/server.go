@@ -69,7 +69,7 @@ func New(d Dependencies) (*gin.Engine, error) {
 
 	api := router.Group("/api/v1")
 
-	public := api.Group("/auth", middleware.LimitRate(limiter,
+	public := api.Group("/auth", middleware.RefuseOtherOrigins(d.Settings.AllowedOrigins), middleware.LimitRate(limiter,
 		ratelimit.Rule{Name: "auth", Limit: d.Settings.AuthLimitPerMinute, Window: time.Minute},
 		middleware.ClientNetwork))
 	public.POST("/register", authentication.Register)

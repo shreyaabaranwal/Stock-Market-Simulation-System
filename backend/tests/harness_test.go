@@ -106,6 +106,9 @@ func (c *client) send(method, path string, body any) reply {
 	request := httptest.NewRequestWithContext(c.t.Context(), method, path, content)
 	request.RemoteAddr = c.app.address
 	request.Header = c.header.Clone()
+	if body != nil && request.Header.Get("Content-Type") == "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
 	}

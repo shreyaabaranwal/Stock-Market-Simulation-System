@@ -56,7 +56,7 @@ Decisions: D12 to D15 in [DECISIONS.md](DECISIONS.md).
 
 ## M3
 
-Integration tests use a real Postgres and Redis. They cover registration with a funded wallet, equal answers and similar timing for an unknown email and a wrong password, token rotation, reuse detection, eight refreshes at once, expiry, log out, CORS, body limits, and rate limiting with Redis up and down.
+Integration tests use a real Postgres and Redis. They cover registration with a funded wallet, equal answers and similar timing for an unknown email and a wrong password, token rotation, reuse detection, eight refreshes at once, expiry, log out, CORS, cross-site requests, body limits, and rate limiting with Redis up, down and hanging.
 
 Decisions: D16 to D19 in [DECISIONS.md](DECISIONS.md).
 

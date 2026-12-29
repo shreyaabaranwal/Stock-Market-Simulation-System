@@ -78,6 +78,16 @@ func AllowOrigins(allowed []string) gin.HandlerFunc {
 	}
 }
 
+func RefuseOtherOrigins(allowed []string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if origin := c.GetHeader("Origin"); origin != "" && !slices.Contains(allowed, origin) {
+			httpx.WriteError(c, apperr.OriginNotAllowed())
+			return
+		}
+		c.Next()
+	}
+}
+
 func SecureResponses(c *gin.Context) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Cache-Control", "no-store")

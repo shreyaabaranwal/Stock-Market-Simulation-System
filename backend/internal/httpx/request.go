@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -25,6 +26,10 @@ func UserID(c *gin.Context) uuid.UUID {
 }
 
 func ReadJSON(c *gin.Context, target any) bool {
+	if mediaType, _, err := mime.ParseMediaType(c.ContentType()); err != nil || mediaType != "application/json" {
+		WriteError(c, apperr.UnsupportedMediaType())
+		return false
+	}
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(target)

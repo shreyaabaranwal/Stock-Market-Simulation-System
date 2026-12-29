@@ -9,7 +9,7 @@ import (
 )
 
 func OpenRedis(settings config.Redis) *redis.Client {
-	return redis.NewClient(&redis.Options{Addr: settings.Address()})
+	return redis.NewClient(&redis.Options{Addr: settings.Address(), ContextTimeoutEnabled: true})
 }
 
 func PingRedis(client *redis.Client) func(context.Context) error {
