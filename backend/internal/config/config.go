@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 const (
@@ -17,6 +20,8 @@ const (
 	minimumPasswordLength  = 16
 	minimumJWTSecretLength = 32
 )
+
+var maximumCapital = decimal.New(1, 12)
 
 type Lookup func(name string) (string, bool)
 
@@ -40,11 +45,15 @@ type Redis struct {
 }
 
 type API struct {
-	Runtime   Runtime
-	HTTPPort  int
-	Postgres  Postgres
-	Redis     Redis
-	JWTSecret Secret
+	Runtime            Runtime
+	HTTPPort           int
+	Postgres           Postgres
+	Redis              Redis
+	JWTSecret          Secret
+	AllowedOrigins     []string
+	InitialCapital     decimal.Decimal
+	AuthLimitPerMinute int
+	UserLimitPerMinute int
 }
 
 type Migrate struct {
@@ -64,6 +73,11 @@ func LoadAPI(lookup Lookup) (API, error) {
 		Postgres:  r.postgres(),
 		Redis:     Redis{Host: r.required("REDIS_HOST"), Port: r.port("REDIS_PORT")},
 		JWTSecret: r.secret("JWT_SECRET", minimumJWTSecretLength),
+
+		AllowedOrigins:     r.origins("CORS_ALLOWED_ORIGINS"),
+		InitialCapital:     r.amount("INITIAL_CAPITAL"),
+		AuthLimitPerMinute: r.positive("AUTH_LIMIT_PER_MINUTE"),
+		UserLimitPerMinute: r.positive("USER_LIMIT_PER_MINUTE"),
 	}
 	if err := r.err(); err != nil {
 		return API{}, err
@@ -124,6 +138,50 @@ func (r *reader) port(name string) int {
 		return 0
 	}
 	return port
+}
+
+func (r *reader) positive(name string) int {
+	value := r.required(name)
+	if value == "" {
+		return 0
+	}
+	number, err := strconv.Atoi(value)
+	if err != nil || number < 1 {
+		r.reject(name, "must be a whole number above zero")
+		return 0
+	}
+	return number
+}
+
+func (r *reader) amount(name string) decimal.Decimal {
+	value := r.required(name)
+	if value == "" {
+		return decimal.Zero
+	}
+	amount, err := decimal.NewFromString(value)
+	if err != nil || !amount.IsPositive() || !amount.Equal(amount.Truncate(2)) || amount.GreaterThan(maximumCapital) {
+		r.reject(name, "must be a positive amount with at most two decimals")
+		return decimal.Zero
+	}
+	return amount
+}
+
+func (r *reader) origins(name string) []string {
+	value := r.required(name)
+	if value == "" {
+		return nil
+	}
+	origins := strings.Split(value, ",")
+	for i, origin := range origins {
+		origins[i] = strings.TrimSpace(origin)
+		parsed, err := url.Parse(origins[i])
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+			origins[i] != parsed.Scheme+"://"+parsed.Host {
+			r.reject(name, "must be a comma-separated list of origins such as http://localhost:5173")
+			return nil
+		}
+	}
+	return origins
 }
 
 func (r *reader) secret(name string, minimumLength int) Secret {

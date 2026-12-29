@@ -3,25 +3,30 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if [[ -e .env ]]; then
-  echo ".env already exists, leaving it unchanged"
-  exit 0
-fi
-
-postgres_password="$(openssl rand -hex 24)"
-jwt_secret="$(openssl rand -hex 32)"
+random_value() {
+  case "$1" in
+    POSTGRES_PASSWORD) openssl rand -hex 24 ;;
+    JWT_SECRET) openssl rand -hex 32 ;;
+  esac
+}
 
 umask 077
-temporary="$(mktemp .env.XXXXXX)"
-trap 'rm -f "$temporary"' EXIT
+touch .env
+if [[ -s .env && -n "$(tail -c 1 .env)" ]]; then
+  echo >> .env
+fi
 
-while IFS= read -r line; do
-  case "$line" in
-    POSTGRES_PASSWORD=) echo "POSTGRES_PASSWORD=$postgres_password" ;;
-    JWT_SECRET=) echo "JWT_SECRET=$jwt_secret" ;;
-    *) echo "$line" ;;
-  esac
-done < .env.example > "$temporary"
+added=()
+while IFS='=' read -r name value; do
+  if [[ -z "$name" ]] || grep -q "^$name=" .env; then
+    continue
+  fi
+  echo "$name=${value:-$(random_value "$name")}" >> .env
+  added+=("$name")
+done < .env.example
 
-mv "$temporary" .env
-echo "created .env with random secrets"
+if ((${#added[@]} == 0)); then
+  echo ".env is complete, nothing changed"
+else
+  echo "added to .env: ${added[*]}"
+fi
