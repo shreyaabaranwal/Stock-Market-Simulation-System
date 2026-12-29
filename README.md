@@ -46,6 +46,7 @@ curl localhost:8080/readyz
 | `make build` | Compile the backend into `backend/bin` |
 | `make fmt`, `make lint` | Format and lint the backend |
 | `make test` | Run the backend tests; needs `make up` |
+| `make verify` | Run every check at once; needs `make up` |
 | `make check` | Verify the repository layout and ignore rules |
 
 The integration tests create a temporary database for each test and drop it afterwards. They never touch the `marketlab` database.

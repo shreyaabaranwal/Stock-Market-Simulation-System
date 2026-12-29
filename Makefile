@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help env check up down migrate api build fmt lint test
+.PHONY: help env check up down migrate api build fmt format-check lint vet test verify
 
 LINT_VERSION := v2.16.0
 LINT := backend/bin/golangci-lint-$(LINT_VERSION)
@@ -15,6 +15,7 @@ help:
 	@echo "make fmt       format the backend"
 	@echo "make lint      lint the backend"
 	@echo "make test      run the backend tests, needs make up"
+	@echo "make verify    run every check at once, needs make up"
 	@echo "make check     verify the repository layout and ignore rules"
 
 env:
@@ -41,11 +42,20 @@ build:
 fmt: $(LINT)
 	cd backend && ../$(LINT) fmt
 
+format-check: $(LINT)
+	cd backend && ../$(LINT) fmt --diff && go mod tidy -diff
+
+vet:
+	cd backend && go vet ./...
+
+verify: $(LINT)
+	@./scripts/verify.sh
+
 lint: $(LINT)
 	cd backend && ../$(LINT) run ./...
 
 test:
-	cd backend && $(WITH_ENV) go test -race ./...
+	cd backend && $(WITH_ENV) go test -race -count=1 ./...
 
 $(LINT):
 	cd backend && GOBIN=$(CURDIR)/backend/bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(LINT_VERSION)
