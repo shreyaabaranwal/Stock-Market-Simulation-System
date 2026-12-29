@@ -24,6 +24,13 @@ type Pace struct {
 	Closed time.Duration
 }
 
+func (p Pace) after(phase simulation.Phase) time.Duration {
+	if phase == simulation.Closed {
+		return p.Closed
+	}
+	return p.Tick
+}
+
 type Runner struct {
 	pool      *pgxpool.Pool
 	pace      Pace
@@ -77,7 +84,7 @@ func (r *Runner) lead(ctx context.Context) (leading bool, err error) {
 }
 
 func (r *Runner) drive(ctx context.Context, conn *pgx.Conn) error {
-	engine, err := LoadEngine(ctx, conn)
+	engine, err := LoadEngine(ctx, conn, r.pace)
 	if err != nil {
 		return err
 	}
@@ -92,10 +99,7 @@ func (r *Runner) drive(ctx context.Context, conn *pgx.Conn) error {
 			r.logger.InfoContext(ctx, "market phase changed",
 				"simulated_at", engine.At().In(simulation.IST), "phase", engine.Phase())
 		}
-		wait := r.pace.Tick
-		if engine.Phase() == simulation.Closed {
-			wait = r.pace.Closed
-		}
+		wait := r.pace.after(engine.Phase())
 		due = due.Add(wait)
 		if late := time.Since(due); late > wait {
 			due = time.Now()

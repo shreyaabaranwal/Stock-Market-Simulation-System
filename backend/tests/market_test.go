@@ -14,6 +14,7 @@ import (
 
 var (
 	seedDay      = time.Date(2026, 1, 12, 12, 0, 0, 0, simulation.IST)
+	pace         = market.Pace{Tick: time.Minute, Closed: time.Minute}
 	shortHistory = market.History{Seed: 42, Today: seedDay, Days: 12, MinuteDays: 2}
 )
 
@@ -23,6 +24,7 @@ const (
 			SELECT c::text AS line FROM candles c
 			UNION ALL SELECT q::text FROM stock_quotes q
 			UNION ALL SELECT concat(symbol, headline, impact, duration_minutes, started_at) FROM market_events
+			UNION ALL SELECT m::text FROM market_ticks m
 			UNION ALL SELECT concat(seed, step, simulated_at, phase, regime, engine, index_divisor) FROM market_state
 		) lines`
 	ticksToOpen = 61
@@ -59,7 +61,7 @@ func connect(t *testing.T, db testdb.Database) *pgx.Conn {
 
 func engineFor(t *testing.T, db testdb.Database) *market.Engine {
 	t.Helper()
-	engine, err := market.LoadEngine(t.Context(), connect(t, db))
+	engine, err := market.LoadEngine(t.Context(), connect(t, db), pace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +223,7 @@ func TestAStaleEngineCannotWrite(t *testing.T) {
 func TestOnlyOneWorkerIsActiveAndAnotherTakesOver(t *testing.T) {
 	t.Parallel()
 	db := seeded(t, shortHistory)
-	pace := market.Pace{Tick: 5 * time.Millisecond, Closed: 5 * time.Millisecond}
+	quick := market.Pace{Tick: 5 * time.Millisecond, Closed: 5 * time.Millisecond}
 	type worker struct {
 		ticks chan time.Time
 		stop  context.CancelFunc
@@ -230,7 +232,7 @@ func TestOnlyOneWorkerIsActiveAndAnotherTakesOver(t *testing.T) {
 	launch := func() worker {
 		ctx, stop := context.WithCancel(t.Context())
 		w := worker{ticks: make(chan time.Time, 100_000), stop: stop, done: make(chan error, 1)}
-		runner := market.NewRunner(db.Pool, pace, silent, func(_ context.Context, tick market.Tick) error {
+		runner := market.NewRunner(db.Pool, quick, silent, func(_ context.Context, tick market.Tick) error {
 			w.ticks <- tick.At
 			return nil
 		})
@@ -275,7 +277,7 @@ func TestOnlyOneWorkerIsActiveAndAnotherTakesOver(t *testing.T) {
 func TestWorkerNeedsMarketData(t *testing.T) {
 	t.Parallel()
 	db := migrated(t)
-	if _, err := market.LoadEngine(t.Context(), connect(t, db)); err == nil {
+	if _, err := market.LoadEngine(t.Context(), connect(t, db), pace); err == nil {
 		t.Fatal("an empty database was accepted")
 	}
 }

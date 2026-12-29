@@ -1,6 +1,6 @@
 # Progress
 
-Next milestone: **M6**
+Next milestone: **M7**
 
 | # | Milestone | Status | Proof |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Next milestone: **M6**
 | M3 | Auth, profile, wallet creation, rate limiting | Done | `make up && make verify` |
 | M4 | Price model, session clock, candle aggregator | Done | `cd backend && go test -race -count=1 ./internal/simulation` |
 | M5 | Seed data, worker, persistence, restart recovery | Done | `cd backend && ../scripts/with-env.sh go test -race -count=1 -run "Seeded\|Restarted\|Sessions\|Worker\|Stale" ./tests` |
-| M6 | Market and stock endpoints | Not started | |
+| M6 | Market and stock endpoints | Done | `cd backend && ../scripts/with-env.sh go test -race -count=1 -run "Timeframe\|Stock\|Market" ./tests` |
 | M7 | Accounting, market orders, idempotency | Not started | |
 | M8 | Limit orders, partial fills, cancel, expiry, order book | Not started | |
 | M9 | Portfolio, snapshots, watchlists, analytics | Not started | |
@@ -79,6 +79,14 @@ One test interrupts a market four times and compares every stored row with an un
 At the default pace a session takes about 25 real minutes, plus one minute of pre-market and 20 seconds closed. Simulated dates therefore run ahead of real ones.
 
 Decisions: D24 to D26 in [DECISIONS.md](DECISIONS.md).
+
+## M6
+
+A test rebuilds every timeframe from the stored minute and daily candles with separate code, then compares each candle with the API at several limits. Other tests cover search, sorting, paging, rankings, indices, the order book, the tape and news.
+
+The order book shows simulated depth. M8 adds users' resting orders to it.
+
+Decisions: D27 to D29 in [DECISIONS.md](DECISIONS.md).
 
 ## Known gaps
 

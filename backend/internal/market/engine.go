@@ -16,6 +16,7 @@ import (
 const (
 	liquidityDivisor    = 10
 	minuteCandleHistory = 45 * 24 * time.Hour
+	tapeHistory         = 24 * time.Hour
 )
 
 var errStateChanged = errors.New("another worker changed the market state")
@@ -28,6 +29,7 @@ type Tick struct {
 }
 
 type Engine struct {
+	pace  Pace
 	conn  *pgx.Conn
 	model *simulation.Model
 	state simulation.State
@@ -35,12 +37,12 @@ type Engine struct {
 	phase simulation.Phase
 }
 
-func LoadEngine(ctx context.Context, conn *pgx.Conn) (*Engine, error) {
+func LoadEngine(ctx context.Context, conn *pgx.Conn, pace Pace) (*Engine, error) {
 	stocks, err := loadStocks(ctx, conn)
 	if err != nil {
 		return nil, err
 	}
-	engine := &Engine{conn: conn}
+	engine := &Engine{conn: conn, pace: pace}
 	var seed int64
 	var saved []byte
 	err = conn.QueryRow(ctx, "SELECT seed, simulated_at, phase, engine FROM market_state").
@@ -113,9 +115,11 @@ func (e *Engine) saveState(ctx context.Context, tx pgx.Tx, tick Tick, next simul
 	}
 	updated, err := tx.Exec(ctx, `
 		UPDATE market_state
-		SET step = $1, simulated_at = $2, phase = $3, regime = $4, engine = $5, updated_at = now()
+		SET step = $1, simulated_at = $2, phase = $3, regime = $4, engine = $5, updated_at = now(),
+			next_tick_at = clock_timestamp() + make_interval(secs => $7)
 		WHERE simulated_at = $6`,
-		database.Bigint(next.Step), tick.At, string(tick.Phase), string(next.Regime), encoded, e.at)
+		database.Bigint(next.Step), tick.At, string(tick.Phase), string(next.Regime), encoded, e.at,
+		e.pace.after(tick.Phase).Seconds())
 	if err != nil {
 		return fmt.Errorf("save market state: %w", err)
 	}
@@ -128,6 +132,13 @@ func (e *Engine) saveState(ctx context.Context, tx pgx.Tx, tick Tick, next simul
 func saveTrading(ctx context.Context, tx pgx.Tx, at time.Time, step uint64, quotes []simulation.Quote) error {
 	batch := &pgx.Batch{}
 	for _, quote := range quotes {
+		if quote.Volume > 0 {
+			batch.Queue(`
+				INSERT INTO market_ticks (symbol, simulated_at, side, price, quantity)
+				SELECT symbol, $2, CASE WHEN $3 >= price THEN 'BUY' ELSE 'SELL' END, $3, $4
+				FROM stock_quotes WHERE symbol = $1`,
+				quote.Symbol, at, quote.Price, quote.Volume)
+		}
 		batch.Queue(`
 			UPDATE stock_quotes
 			SET price = $2,
@@ -164,6 +175,9 @@ func startSession(ctx context.Context, tx pgx.Tx, at time.Time) error {
 	_, err = tx.Exec(ctx, "DELETE FROM candles WHERE timeframe = '1m' AND started_at < $1", at.Add(-minuteCandleHistory))
 	if err != nil {
 		return fmt.Errorf("remove old minute candles: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM market_ticks WHERE simulated_at < $1", at.Add(-tapeHistory)); err != nil {
+		return fmt.Errorf("remove old trades from the tape: %w", err)
 	}
 	return nil
 }

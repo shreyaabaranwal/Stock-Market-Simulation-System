@@ -19,7 +19,7 @@ linters:
         linters:
           - gosec
         text: "G124"
-      - path: internal/simulation/model\.go
+      - path: internal/(simulation|matching)/
         linters:
           - gosec
         text: "G404"
