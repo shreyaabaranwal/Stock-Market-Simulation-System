@@ -155,3 +155,21 @@
 - Choice: the worker deletes older minute candles at the start of each session. Daily candles are kept for good.
 - Reason: a session lasts about 26 real minutes, so minute candles would grow without limit.
 - Alternative: keep everything.
+
+## D27. The worker announces when its next tick is due
+
+- Choice: each tick stores the time of the next one. A feed is stale when that time passed more than ten seconds ago.
+- Reason: the pace is configurable and the closed period is longer than a tick, so no fixed age fits both.
+- Alternative: a fixed limit on the age of the last tick.
+
+## D28. Order book depth is computed, not stored
+
+- Choice: ten levels a side are derived from the last tick's liquidity with a seeded generator.
+- Reason: every API copy shows the same book for the same tick without storing hundreds of rows a second.
+- Alternative: store the depth on each tick.
+
+## D29. Indices are built from the listed stocks
+
+- Choice: the MarketLab Index weighs all stocks by market value. Sectors with three or more stocks also get an index. Each starts near 10,000 at the start of the history.
+- Reason: real index names and values would suggest real data.
+- Alternative: imitate NIFTY and SENSEX.

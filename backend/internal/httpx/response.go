@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"errors"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,6 +26,10 @@ type errorDetail struct {
 
 func WriteData(c *gin.Context, status int, data any) {
 	c.JSON(status, successBody{Data: data})
+}
+
+func WriteList(c *gin.Context, data, meta any) {
+	c.JSON(http.StatusOK, successBody{Data: data, Meta: meta})
 }
 
 func WriteError(c *gin.Context, err error) {

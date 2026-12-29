@@ -15,6 +15,7 @@ import (
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/config"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/database"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/httpx"
+	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/market"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/middleware"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/ratelimit"
 	"github.com/shreyaabaranwal/Stock-Market-Simulation-System/backend/internal/users"
@@ -82,5 +83,6 @@ func New(d Dependencies) (*gin.Engine, error) {
 		auth.UserKey))
 	private.GET("/users/me", profile.Me)
 	private.PATCH("/users/me", profile.UpdateMe)
+	market.NewHandler(market.NewReader(d.Pool)).Register(private)
 	return router, nil
 }

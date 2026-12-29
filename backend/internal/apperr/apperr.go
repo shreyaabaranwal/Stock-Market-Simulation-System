@@ -26,6 +26,10 @@ func NotFound(message string) *Error {
 	return New(http.StatusNotFound, "NOT_FOUND", message)
 }
 
+func StockNotFound() *Error {
+	return New(http.StatusNotFound, "STOCK_NOT_FOUND", "This stock is not listed.")
+}
+
 func MethodNotAllowed() *Error {
 	return New(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "This method is not supported here.")
 }
